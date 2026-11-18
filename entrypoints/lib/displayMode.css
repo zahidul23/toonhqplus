@@ -692,6 +692,16 @@ html[data-toonhq-plus-display-mode="dark"] .track-card :is(th, td) {
   border-color: var(--hq-dark-border) !important;
 }
 
+/* The "OR" divider on the login and sign-up forms draws its lines and text in
+   translucent black, which disappears on a dark background. */
+html[data-toonhq-plus-display-mode="dark"] .descriptive-hr__line {
+  background: var(--hq-dark-border) !important;
+}
+
+html[data-toonhq-plus-display-mode="dark"] .descriptive-hr__text {
+  color: var(--hq-dark-muted) !important;
+}
+
 /* Navigation: retain ToonHQ's section colors in lighter dark-theme shades.
    Use hrefs so these follow links moved into More by the user's nav settings. */
 html[data-toonhq-plus-display-mode="dark"] .theme .navbar.navbar-default .navbar-nav > li > a:not(.sign-up),

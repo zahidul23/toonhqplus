@@ -16,6 +16,7 @@ export const changelog: ChangelogEntry[] = [
       'Quick Create: Sort districts by name or population, and show more districts when there is room',
       'Create Group: Sort districts by name or population, and show more districts when there is room',
       'Fix district badges showing the wrong population in dropdowns after searching',
+      'Fix the "OR" divider on the login and sign-up forms being hard to see in Dark Mode',
     ]
   },
   {
