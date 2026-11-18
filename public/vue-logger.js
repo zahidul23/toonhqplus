@@ -24,9 +24,8 @@
   const persistedFilterKeys = ['groupType', 'hideGroupType', 'district', 'area', 'sortBy', 'showFull'];
   const validFilterSorts = ['oldest', 'newest', 'most_toons', 'least_toons'];
   const quickGroupFilters = [
-    { label: 'All Bosses', gameId: 1, groupTypes: [3, 5, 7, 9] },
+    { label: 'All Bosses', gameId: 1, groupTypes: [3, 5, 7, 9, 46, 49] },
     { label: 'All Facilities', gameId: 1, groupTypes: [2, 4, 6, 8] },
-    { label: 'All Field Offices', gameId: 1, groupTypes: [46, 49] },
   ];
 
   function hasGroupFilterModule(store) {
