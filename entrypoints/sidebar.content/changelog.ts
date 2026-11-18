@@ -11,6 +11,7 @@ export const changelog: ChangelogEntry[] = [
     changes: [
       'Group Filters: All Bosses quick filter now includes Field Offices',
       'Group Filters: Restyle quick filter buttons to match ToonHQ',
+      'Fix long Toon names overflowing saved Toon lists',
     ]
   },
   {

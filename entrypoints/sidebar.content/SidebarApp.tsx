@@ -2239,7 +2239,7 @@ export function SidebarApp() {
                       {favorites.length === 0 && blocked.length === 0 && Object.keys(notes).length === 0 ? (
                         <div className="py-8 text-center text-green-200/40 italic">No saved toons yet.</div>
                       ) : (
-                        <div className="flex-1 grid min-h-0 gap-2 content-start" style={{ gridAutoRows: 'minmax(0, max-content)' }}>
+                        <div className="flex-1 grid min-h-0 gap-2 content-start" style={{ gridTemplateColumns: 'minmax(0, 1fr)', gridAutoRows: 'minmax(0, max-content)' }}>
                           {(() => {
                             const toonyToons = [...new Set(favorites)].filter(id => historyToons[id]).sort((a, b) => historyToons[a].name.localeCompare(historyToons[b].name));
                             const stinkyToons = [...new Set(blocked)].filter(id => historyToons[id]).sort((a, b) => historyToons[a].name.localeCompare(historyToons[b].name));
@@ -2252,6 +2252,8 @@ export function SidebarApp() {
                             // Grid rows split the space evenly but stop at each list's content
                             // height, so long lists get the leftover room. (Firefox ignores
                             // max-height: max-content, so a flex version doesn't work there.)
+                            // The minmax(0, 1fr) column keeps long names from widening the
+                            // grid past the panel, so rows truncate like search results.
                             const sectionClass =
                               'flex flex-col min-h-2';
                             const getSectionBodyClass = (collapsed: boolean) =>
