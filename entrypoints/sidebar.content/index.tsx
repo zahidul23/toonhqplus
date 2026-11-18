@@ -298,34 +298,88 @@ function injectHighlightStyles() {
     .toonhq-plus-quick-filter-buttons {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.5rem;
+      gap: 6px;
+      margin: 0 0 6px;
     }
 
-    .toonhq-plus-quick-filter {
+    /* ToonHQ pulls filter headings up with a -1px margin so they sit flush on
+       the multiselect below. Our buttons need a real gap. */
+    .group-filters__filter.toonhq-plus-quick-filters h6 {
+      margin-bottom: 8px;
+    }
+
+    /* Mirror ToonHQ's own filter controls: unselected matches the multiselect
+       field, selected matches its green tags. The .btn prefix keeps these
+       ahead of the site's .btn.btn-default rules, which otherwise win on
+       source order and grey out the selected state. */
+    .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter {
+      flex: 0 0 auto;
       margin: 0;
-    }
-
-    .toonhq-plus-quick-filter.active,
-    .toonhq-plus-quick-filter.active:hover,
-    .toonhq-plus-quick-filter.active:focus {
-      color: #fff;
-      background-color: #41b883;
-      border-color: #41b883;
+      padding: 3px 10px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.4;
+      letter-spacing: 0;
+      white-space: nowrap;
+      border-radius: 5px;
+      color: #35495e;
+      background: #fff;
+      border: 1px solid #e8e8e8;
       box-shadow: none;
     }
 
-    .toonhq-plus-quick-filter.active:hover,
-    .toonhq-plus-quick-filter.active:focus {
-      background-color: #369a6e;
+    .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter:hover {
+      background: #f3f3f3;
+      border-color: #cfcfcf;
+    }
+
+    .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter:focus {
+      outline: none;
+      box-shadow: none;
+    }
+
+    /* The ring covers selected buttons too, whose border is already green. */
+    .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter:focus-visible {
+      border-color: #41b883;
+      box-shadow: 0 0 0 2px rgba(65, 184, 131, 0.35);
+    }
+
+    .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter.active {
+      color: #fff;
+      background: #41b883;
+      border-color: #41b883;
+    }
+
+    .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter.active:hover {
+      background: #369a6e;
       border-color: #369a6e;
     }
 
-    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filter.active,
-    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filter.active:hover,
-    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filter.active:focus {
-      color: #fff;
-      background-color: #376447;
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter {
+      color: var(--hq-dark-text);
+      background: var(--hq-dark-base);
       border-color: var(--hq-dark-border-strong);
+    }
+
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter:hover,
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter:focus-visible {
+      background: var(--hq-dark-raised);
+      border-color: var(--hq-dark-accent);
+    }
+
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter:focus-visible {
+      box-shadow: 0 0 0 2px var(--hq-dark-accent);
+    }
+
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter.active {
+      color: #fff;
+      background: #376447;
+      border-color: #376447;
+    }
+
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-quick-filters .btn.toonhq-plus-quick-filter.active:hover {
+      background: #40734f;
+      border-color: var(--hq-dark-accent);
     }
 
     /* Keep Vue-owned navbar nodes in their original parents. Navbar
