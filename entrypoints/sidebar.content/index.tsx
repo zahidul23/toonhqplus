@@ -34,6 +34,7 @@ import {
   getToonsByHashIds,
   type ToonRecord,
 } from './db';
+import { DEFAULT_DISTRICT_SORT, DISTRICT_SORT_SETTING, DistrictSort, effectiveDistrictSort, isDistrictSort, nextDistrictSort, sortablePopulations, sortDistricts } from './districtSort';
 
 
 
@@ -71,6 +72,7 @@ type DistrictPopulationSnapshot = {
 
 let districtPopulation: DistrictPopulationSnapshot | null = null;
 let districtIndicatorsEnabled = false;
+let districtSort: DistrictSort = DEFAULT_DISTRICT_SORT;
 let activeDistrictTooltip: HTMLElement | null = null;
 let activeDistrictTooltipAnchor: HTMLElement | null = null;
 let districtTooltipSequence = 0;
@@ -247,9 +249,114 @@ function applyDistrictIndicators() {
     // Invasion options include a second line after the district name.
     const districtName = Array.from(knownDistrictNames).find(name => choiceText.startsWith(name));
     if (districtName) renderDistrictIndicators(choice, districtName);
+    // Dropdown rows are reused when sorting or searching, so a row that now
+    // shows an offline district can still hold the previous district's badges.
+    else choice.querySelector(':scope > .toonhq-plus-district-indicators')?.remove();
   });
 
   if (activeDistrictTooltipAnchor && !activeDistrictTooltipAnchor.isConnected) hideDistrictTooltip();
+}
+
+// The page script re-sorts the create-group modal's districts (see
+// vue-logger.js). It lists the modal's districts on the dropdown, and this
+// sends back their order, sorted the same way as Quick Create. Only sent when
+// it changes, since applying it re-renders the modal.
+let lastSentDistrictOrder = '';
+function sendDistrictSort() {
+  const names = new Set<string>();
+  document.querySelectorAll('.vuedal [data-toonhqplus-district-select]').forEach(select => {
+    try {
+      const listed = JSON.parse(select.getAttribute('data-toonhqplus-district-select') || '[]');
+      if (Array.isArray(listed)) listed.forEach(name => { if (typeof name === 'string') names.add(name); });
+    } catch { }
+  });
+  if (!names.size) return;
+  const order = JSON.stringify(sortDistricts(
+    Array.from(names, name => ({ name })),
+    effectiveDistrictSort(districtSort, districtIndicatorsEnabled),
+    sortablePopulations(districtPopulation),
+  ).map(district => district.name));
+  if (order === lastSentDistrictOrder) return;
+  lastSentDistrictOrder = order;
+  window.dispatchEvent(new CustomEvent('toonhqplus-district-sort', { detail: order }));
+}
+
+// Name / Population column headers at the top of the modal's district
+// dropdown. The page script marks that dropdown once it has patched its sort.
+function renderDistrictSortBars() {
+  const sort = effectiveDistrictSort(districtSort, districtIndicatorsEnabled);
+  document.querySelectorAll<HTMLElement>('.vuedal [data-toonhqplus-district-select] .multiselect__content-wrapper').forEach(wrapper => {
+    let bar = wrapper.querySelector<HTMLElement>(':scope > .toonhq-plus-district-sort');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'toonhq-plus-district-sort';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', 'Sort districts');
+      (['name', 'population'] as const).forEach(key => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'toonhq-plus-district-sort__header';
+        button.dataset.sortKey = key;
+        // The dropdown cancels mousedown so it stays open; the click still fires.
+        // Saving the setting re-applies the sort through the settings listener.
+        button.addEventListener('click', () => {
+          const next = nextDistrictSort(effectiveDistrictSort(districtSort, districtIndicatorsEnabled), key);
+          setSetting(DISTRICT_SORT_SETTING, next).catch(console.error);
+        });
+        bar!.appendChild(button);
+      });
+      wrapper.insertBefore(bar, wrapper.firstChild);
+    }
+    bar.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
+      const key = button.dataset.sortKey;
+      const active = sort.key === key;
+      const label = key === 'name' ? 'Name' : 'Population';
+      // An SVG arrow, since ToonHQ's font lacks ↑/↓ and the fallback glyphs
+      // render larger and off the text baseline.
+      const state = active ? (sort.descending ? 'down' : 'up') : 'none';
+      // Population is only shown with district indicators, so only offer it then.
+      button.hidden = key === 'population' && !districtIndicatorsEnabled;
+      // Rebuilding unchanged contents would trigger the page observer again.
+      if (button.dataset.state !== state) {
+        button.dataset.state = state;
+        button.textContent = label;
+        if (active) button.insertAdjacentHTML('beforeend', `<svg class="toonhq-plus-district-sort__arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${sort.descending ? 'M12 5v14m-6-6 6 6 6-6' : 'M12 19V5m-6 6 6-6 6 6'}"/></svg>`);
+      }
+      button.setAttribute('aria-pressed', String(active));
+      button.title = active ? 'Click to reverse' : `Sort by ${label.toLowerCase()}`;
+    });
+  });
+}
+
+// Vue Multiselect caps its list at a fixed max-height (an inline style it sets
+// when opening). For the district picker in ToonHQ's modals, raise that cap to
+// fill the room toward the screen edge it opened toward. Never shrinks it.
+function expandDistrictDropdown(multiselect: HTMLElement) {
+  const wrapper = multiselect.querySelector<HTMLElement>('.multiselect__content-wrapper');
+  if (!wrapper || !multiselect.classList.contains('multiselect--active')) return;
+  const knownDistrictNames = new Set([
+    ...Object.keys(districtPopulation?.populationByDistrict || {}),
+    ...SPEEDCHAT_ONLY_DISTRICTS,
+  ]);
+  const isDistrictList = Array.from(wrapper.querySelectorAll('.multiselect__option'))
+    .some(option => Array.from(knownDistrictNames).some(name => option.textContent?.trim().startsWith(name)));
+  if (!isDistrictList) return;
+
+  let clipTop = 0, clipBottom = window.innerHeight;
+  for (let el = wrapper.parentElement; el; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (style.overflowY !== 'visible' || style.overflowX !== 'visible') {
+      const rect = el.getBoundingClientRect();
+      clipTop = Math.max(clipTop, rect.top);
+      clipBottom = Math.min(clipBottom, rect.bottom);
+    }
+  }
+  const rect = wrapper.getBoundingClientRect();
+  const room = multiselect.classList.contains('multiselect--above')
+    ? rect.bottom - clipTop - 8
+    : clipBottom - rect.top - 8;
+  const current = parseFloat(wrapper.style.maxHeight) || 300;
+  if (room > current) wrapper.style.maxHeight = `${Math.floor(room)}px`;
 }
 
 function getExtensionResourceUrl(path: string): string {
@@ -636,6 +743,66 @@ function injectHighlightStyles() {
       flex-direction: row;
       margin-left: 0;
       transform: translateY(-50%);
+    }
+
+    /* Column headers at the top of the create-group district dropdown. Sticky
+       so they stay visible while the list scrolls. The padding lines Name up
+       with the options' 12px padding and Population with the badges at 10px. */
+    .toonhq-plus-district-sort {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px 6px 12px;
+      background: #fff;
+      border-bottom: 1px solid #e8e8e8;
+    }
+
+    .toonhq-plus-district-sort__header {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 0;
+      line-height: 1;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      color: #35495e;
+      background: none;
+      border: 0;
+      opacity: 0.55;
+      cursor: pointer;
+    }
+
+    .toonhq-plus-district-sort__arrow {
+      width: 11px;
+      height: 11px;
+      flex-shrink: 0;
+    }
+
+    .toonhq-plus-district-sort__header:hover,
+    .toonhq-plus-district-sort__header[aria-pressed="true"] {
+      opacity: 1;
+    }
+
+    .toonhq-plus-district-sort__header[aria-pressed="true"] {
+      color: #41b883;
+    }
+
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-district-sort {
+      background: var(--hq-dark-base);
+      border-color: var(--hq-dark-border-strong);
+    }
+
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-district-sort__header {
+      color: var(--hq-dark-text);
+    }
+
+    html[data-toonhq-plus-display-mode="dark"] .toonhq-plus-district-sort__header[aria-pressed="true"] {
+      color: var(--hq-dark-accent);
     }
 
     .toonhq-plus-indicator {
@@ -1678,6 +1845,7 @@ export default defineContentScript({
       if (districtPopulation && (snapshot.fetchedAt || 0) < (districtPopulation.fetchedAt || 0)) return;
       districtPopulation = snapshot;
       applyDistrictIndicators();
+      sendDistrictSort();
     };
     const handlePopulationStorageChange = (changes: Record<string, { newValue?: unknown }>, areaName: string) => {
       if (areaName !== 'local') return;
@@ -1755,6 +1923,22 @@ export default defineContentScript({
     const currentSettings = await getSettings(Object.keys(DEFAULT_SETTINGS));
     districtIndicatorsEnabled = currentSettings['district-indicators-enabled'] !== false;
     applyDistrictIndicators();
+
+    const loadDistrictSort = () => getSetting(DISTRICT_SORT_SETTING)
+      .then(sort => {
+        districtSort = isDistrictSort(sort) ? sort : DEFAULT_DISTRICT_SORT;
+        sendDistrictSort();
+        renderDistrictSortBars();
+      })
+      .catch(console.error);
+    void loadDistrictSort();
+    // Quick Create in the sidebar shares this sort.
+    const handleDistrictSortSettingChange = (event: Event) => {
+      const { store, key } = (event as CustomEvent).detail || {};
+      if (store === 'settings' && key === DISTRICT_SORT_SETTING) void loadDistrictSort();
+    };
+    window.addEventListener('toonhqplus-db-changed', handleDistrictSortSettingChange);
+    ctx.onInvalidated(() => window.removeEventListener('toonhqplus-db-changed', handleDistrictSortSettingChange));
     bossInfoEnabled = currentSettings['boss-info-enabled'] !== false;
     applyBossTierTags();
     notesEnabled = currentSettings['notes-enabled'] !== false;
@@ -1771,6 +1955,9 @@ export default defineContentScript({
       getSetting<boolean>('district-indicators-enabled').then(enabled => {
         districtIndicatorsEnabled = enabled !== false;
         applyDistrictIndicators();
+        // A population sort falls back to name while indicators are off.
+        sendDistrictSort();
+        renderDistrictSortBars();
       }).catch(console.error);
     };
     window.addEventListener('toonhqplus-db-changed', handleDistrictIndicatorsSettingChange);
@@ -1867,6 +2054,9 @@ export default defineContentScript({
         applyDistrictIndicators();
         // New or re-rendered group cards need their tier tag as well.
         applyBossTierTags();
+        // A newly marked create-group dropdown needs its sort bar and order.
+        renderDistrictSortBars();
+        sendDistrictSort();
       });
     };
     const districtIndicatorObserver = new MutationObserver(scheduleDistrictIndicators);
@@ -1874,11 +2064,33 @@ export default defineContentScript({
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['district-name', 'group-id'],
+      attributeFilter: ['district-name', 'group-id', 'data-toonhqplus-district-select'],
     });
+    // Vue Multiselect reuses option rows by position, so sorting or searching
+    // only changes their text, and picking a value only changes the text of the
+    // selected label. Re-check badges when a dropdown's text changes, or they
+    // stay put and end up next to a different district.
+    const dropdownTextObserver = new MutationObserver(mutations => {
+      if (mutations.some(m => m.target.parentElement?.closest('.multiselect'))) scheduleDistrictIndicators();
+    });
+    dropdownTextObserver.observe(document.body, { characterData: true, subtree: true });
     ctx.onInvalidated(() => {
       districtIndicatorObserver.disconnect();
+      dropdownTextObserver.disconnect();
       if (districtIndicatorFrame !== null) window.cancelAnimationFrame(districtIndicatorFrame);
+    });
+
+    // Vue Multiselect opens on focus (or a click while already focused) and
+    // sets its height in the same tick, so wait a frame before raising it.
+    const handleDropdownOpen = (event: Event) => {
+      const multiselect = (event.target as Element | null)?.closest?.<HTMLElement>('.vuedal .multiselect');
+      if (multiselect) window.requestAnimationFrame(() => expandDistrictDropdown(multiselect));
+    };
+    document.addEventListener('focusin', handleDropdownOpen, true);
+    document.addEventListener('click', handleDropdownOpen, true);
+    ctx.onInvalidated(() => {
+      document.removeEventListener('focusin', handleDropdownOpen, true);
+      document.removeEventListener('click', handleDropdownOpen, true);
     });
 
     // Start the page bridge and cached indicator rendering before the slower

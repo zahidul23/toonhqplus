@@ -7,7 +7,7 @@ import { getToonHqActiveToonId } from './toonHqPageState';
 import { pageFetch } from './pageFetch';
 import { getNativeBridge, isToonInListedGroup, validBoardingStatus } from './nativeBridge';
 import { NativeStatusText } from './NativeConnectionStatus';
-import { DEFAULT_DISTRICT_SORT, DISTRICT_SORT_SETTING, DistrictSort, effectiveDistrictSort as getEffectiveDistrictSort, isDistrictSort, nextDistrictSort, sortablePopulations } from './districtSort';
+import { DEFAULT_DISTRICT_SORT, DISTRICT_SORT_SETTING, DistrictSort, effectiveDistrictSort as getEffectiveDistrictSort, isDistrictSort, nextDistrictSort, sortablePopulations, sortDistricts } from './districtSort';
 
 type SuitKey = 'sellbot' | 'cashbot' | 'lawbot' | 'bossbot';
 type Toon = { id: number; name: string; game?: number; photo?: string; sellbot?: unknown; cashbot?: unknown; lawbot?: unknown; bossbot?: unknown };
@@ -168,21 +168,6 @@ const AUTO_BOARDING_CHECK_COOLDOWN_MS = 60_000;
 const TELEPORT_VERIFICATION_DELAY_MS = 10_000;
 const NOTICE_DURATION_MS = 10_000;
 const DESTINATION_SETTING = 'quick-teleport-destination';
-// Districts without a population reading go last in either direction.
-function sortDistricts(districts: District[], sort: DistrictSort, populationByDistrict: Record<string, number>): District[] {
-  const direction = sort.descending ? -1 : 1;
-  return [...districts].sort((a, b) => {
-    if (sort.key === 'population') {
-      const popA = populationByDistrict[a.name], popB = populationByDistrict[b.name];
-      if (popA == null || popB == null) {
-        if (popA != null) return -1;
-        if (popB != null) return 1;
-      } else if (popA !== popB) return (popA - popB) * direction;
-      return a.name.localeCompare(b.name);
-    }
-    return a.name.localeCompare(b.name) * direction;
-  });
-}
 const LAST_AUTO_BOARDING_CHECK_KEY = 'toonhqplus-quick-teleport-last-auto-boarding-check';
 const MANUAL_REFRESH_STATUS = 'Use Refresh to check this Toon\'s current location and boarding-group status.';
 
@@ -820,8 +805,9 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
         </button>
         {districtMenuOpen && (
           <div className="absolute left-0 right-0 top-full z-50 mt-1 rounded-lg border border-white/10 bg-[#152c22] shadow-2xl">
-          <div role="group" aria-label="Sort districts" className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5">
-            <span className="mr-auto text-[10px] font-bold uppercase tracking-widest text-green-200/50">Sort</span>
+          {/* Column headers: px-3.5 lines Name up with the district names and
+              Population up with the badges (list p-1 plus row px-2.5). */}
+          <div role="group" aria-label="Sort districts" className="flex items-center justify-between gap-2 border-b border-white/10 px-3.5 py-1.5">
             {([['name', 'Name'], ...(showDistrictIndicators ? [['population', 'Population']] : [])] as [DistrictSort['key'], string][]).map(([key, label]) => {
               const active = effectiveDistrictSort.key === key;
               const arrow = active ? (effectiveDistrictSort.descending ? ' ↓' : ' ↑') : '';
@@ -832,7 +818,7 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
                   aria-pressed={active}
                   title={active ? 'Click to reverse' : `Sort by ${label.toLowerCase()}`}
                   onClick={() => selectDistrictSort(key)}
-                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${active ? 'bg-emerald-500/20 text-emerald-200' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                  className={`cursor-pointer text-[11px] font-bold transition-colors ${active ? 'text-emerald-200' : 'text-white/50 hover:text-white'}`}
                 >
                   {label}{arrow}
                 </button>

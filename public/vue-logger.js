@@ -332,6 +332,73 @@
 
   window.addEventListener('toonhqplus-restore-group-filters', restoreGroupFilters);
 
+  // District sort for the create-group modal. ToonHQ's shared districtList
+  // getter is always sorted by name and also feeds the group filters and the
+  // change-district menu, so only the modal's own availableDistricts computed
+  // is re-sorted. It is patched after the modal has picked its default district.
+  // The modal's district names are published on the multiselect's
+  // data-toonhqplus-district-select attribute; the content script sorts them
+  // and sends back the order.
+  let districtOrder = new Map();
+  const sortedDistrictModals = new Set();
+
+  // A full sort every time, so it doesn't depend on the order it is given.
+  // Names missing from the order go last, by name.
+  function sortDistrictList(list) {
+    if (!Array.isArray(list)) return list;
+    return list.slice().sort(function (a, b) {
+      const rankA = districtOrder.get(a && a.name), rankB = districtOrder.get(b && b.name);
+      if (rankA !== rankB) {
+        if (rankA === undefined) return 1;
+        if (rankB === undefined) return -1;
+        return rankA - rankB;
+      }
+      return String(a && a.name).localeCompare(String(b && b.name));
+    });
+  }
+
+  function refreshSortedDistrictModals() {
+    sortedDistrictModals.forEach(function (vm) {
+      if (vm._isDestroyed) { sortedDistrictModals.delete(vm); return; }
+      vm._computedWatchers.availableDistricts.dirty = true;
+      vm.$forceUpdate();
+    });
+  }
+
+  function patchDistrictModal(multiselectEl) {
+    const multiselect = multiselectEl.__vue__;
+    let vm = multiselect && multiselect.$parent;
+    while (vm && !(vm._computedWatchers && vm._computedWatchers.availableDistricts)) vm = vm.$parent;
+    if (!vm || multiselect.options !== vm.availableDistricts) return;
+    // Sorted by name so the attribute only changes when the set of districts does.
+    const names = JSON.stringify(vm.availableDistricts.map(function (district) { return district.name; }).sort());
+    if (multiselectEl.getAttribute('data-toonhqplus-district-select') !== names) {
+      multiselectEl.setAttribute('data-toonhqplus-district-select', names);
+    }
+    if (sortedDistrictModals.has(vm)) return;
+    const watcher = vm._computedWatchers.availableDistricts;
+    const getter = watcher.getter;
+    watcher.getter = function (context) {
+      return sortDistrictList(getter.call(this, context));
+    };
+    sortedDistrictModals.add(vm);
+    refreshSortedDistrictModals();
+  }
+
+  function applyDistrictSort(event) {
+    if (typeof event.detail !== 'string') return;
+    try {
+      const order = JSON.parse(event.detail);
+      if (!Array.isArray(order) || !order.every(function (name) { return typeof name === 'string'; })) return;
+      districtOrder = new Map(order.map(function (name, index) { return [name, index]; }));
+      refreshSortedDistrictModals();
+    } catch (error) {
+      console.warn('[ToonHQ+] Could not apply the district sort.', error);
+    }
+  }
+
+  window.addEventListener('toonhqplus-district-sort', applyDistrictSort);
+
   function generateToonHash(name, photo) {
     let str = name || '';
     if (photo && photo.includes('https://rendition.toontownrewritten.com/render/')) {
@@ -408,6 +475,8 @@
       if (!district || !district.name) unresolvedDistrictNames += 1;
     });
 
+    document.querySelectorAll('.vuedal .multiselect').forEach(patchDistrictModal);
+
     const filters = document.querySelector('.group-filters');
     if (filters) {
       connectGroupStore(filters.__vue__);
@@ -456,6 +525,7 @@
     if (districtNameRetryTimer !== null) clearTimeout(districtNameRetryTimer);
     districtNameRetryTimer = null;
     window.removeEventListener('toonhqplus-restore-group-filters', restoreGroupFilters);
+    window.removeEventListener('toonhqplus-district-sort', applyDistrictSort);
     disconnectGroupStore();
     window.__TOONHQ_PLUS_VUE_LOGGER__ = false;
     delete window.__TOONHQ_PLUS_VUE_LOGGER_DISCONNECT__;

@@ -14,6 +14,8 @@ export const changelog: ChangelogEntry[] = [
       'Fix long Toon names overflowing saved Toon lists',
       'Fix Recent Groups listing Toons that left early as group members',
       'Quick Create: Sort districts by name or population, and show more districts when there is room',
+      'Create Group: Sort districts by name or population, and show more districts when there is room',
+      'Fix district badges showing the wrong population in dropdowns after searching',
     ]
   },
   {
