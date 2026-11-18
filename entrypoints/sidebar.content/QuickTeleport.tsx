@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { BoardingGroupStatus, getBoardingGroupStatus, getCachedBoardingGroupStatus, onBoardingCreated } from './boardingStatus';
 import { getSettings, setSetting } from './db';
@@ -7,12 +7,13 @@ import { getToonHqActiveToonId } from './toonHqPageState';
 import { pageFetch } from './pageFetch';
 import { getNativeBridge, isToonInListedGroup, validBoardingStatus } from './nativeBridge';
 import { NativeStatusText } from './NativeConnectionStatus';
+import { DEFAULT_DISTRICT_SORT, DISTRICT_SORT_SETTING, DistrictSort, effectiveDistrictSort as getEffectiveDistrictSort, isDistrictSort, nextDistrictSort, sortablePopulations } from './districtSort';
 
 type SuitKey = 'sellbot' | 'cashbot' | 'lawbot' | 'bossbot';
 type Toon = { id: number; name: string; game?: number; photo?: string; sellbot?: unknown; cashbot?: unknown; lawbot?: unknown; bossbot?: unknown };
 type District = { id: number; name: string; game: number; speedchat_only?: boolean };
 type Location = { id: number; name: string; game: number };
-type DistrictPopulationSnapshot = { populationByDistrict: Record<string, number>; fetchedAt: number };
+type DistrictPopulationSnapshot = { populationByDistrict: Record<string, number>; statusByDistrict?: Record<string, string>; fetchedAt: number };
 
 type Destination = {
   label: string;
@@ -167,6 +168,21 @@ const AUTO_BOARDING_CHECK_COOLDOWN_MS = 60_000;
 const TELEPORT_VERIFICATION_DELAY_MS = 10_000;
 const NOTICE_DURATION_MS = 10_000;
 const DESTINATION_SETTING = 'quick-teleport-destination';
+// Districts without a population reading go last in either direction.
+function sortDistricts(districts: District[], sort: DistrictSort, populationByDistrict: Record<string, number>): District[] {
+  const direction = sort.descending ? -1 : 1;
+  return [...districts].sort((a, b) => {
+    if (sort.key === 'population') {
+      const popA = populationByDistrict[a.name], popB = populationByDistrict[b.name];
+      if (popA == null || popB == null) {
+        if (popA != null) return -1;
+        if (popB != null) return 1;
+      } else if (popA !== popB) return (popA - popB) * direction;
+      return a.name.localeCompare(b.name);
+    }
+    return a.name.localeCompare(b.name) * direction;
+  });
+}
 const LAST_AUTO_BOARDING_CHECK_KEY = 'toonhqplus-quick-teleport-last-auto-boarding-check';
 const MANUAL_REFRESH_STATUS = 'Use Refresh to check this Toon\'s current location and boarding-group status.';
 
@@ -291,6 +307,7 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
   const [toonId, setToonId] = useState(initialToonHqActiveId || '');
   const [districtId, setDistrictId] = useState('');
   const [districtMenuOpen, setDistrictMenuOpen] = useState(false);
+  const [districtSort, setDistrictSort] = useState<DistrictSort>(DEFAULT_DISTRICT_SORT);
   const [destinationIndex, setDestinationIndex] = useState(0);
   const [status, setStatus] = useState('');
   const [boardingStatus, setBoardingStatus] = useState<BoardingGroupStatus | undefined>(undefined);
@@ -301,17 +318,22 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
   const [infoTooltipOpen, setInfoTooltipOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [populationByDistrict, setPopulationByDistrict] = useState<Record<string, number>>({});
+  const [sortPopulationByDistrict, setSortPopulationByDistrict] = useState<Record<string, number>>({});
   const coreData = useMemo(getTtrCoreData, []);
   const districts = coreData.districts;
   const districtMenuRef = useRef<HTMLDivElement>(null);
   const selectedDistrictOptionRef = useRef<HTMLButtonElement>(null);
+  const districtListRef = useRef<HTMLDivElement>(null);
+  const [districtListMaxHeight, setDistrictListMaxHeight] = useState(208);
   const quickTeleportActiveRef = useRef(false);
 
   useEffect(() => {
     let mounted = true;
     const acceptSnapshot = (snapshot: unknown) => {
       const candidate = snapshot as DistrictPopulationSnapshot | undefined;
-      if (mounted) setPopulationByDistrict(candidate?.populationByDistrict || {});
+      if (!mounted) return;
+      setPopulationByDistrict(candidate?.populationByDistrict || {});
+      setSortPopulationByDistrict(sortablePopulations(candidate));
     };
     void browser.storage.local.get(DISTRICT_POPULATION_STORAGE_KEY).then(result => {
       acceptSnapshot(result[DISTRICT_POPULATION_STORAGE_KEY]);
@@ -342,15 +364,35 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
     setSetting(DESTINATION_SETTING, destination.label).catch(error => console.error('Could not save the Quick Teleport destination.', error));
   };
 
+  const selectDistrictSort = (key: DistrictSort['key']) => {
+    const next = nextDistrictSort(districtSort, key);
+    setDistrictSort(next);
+    setSetting(DISTRICT_SORT_SETTING, next).catch(error => console.error('Could not save the district sort.', error));
+  };
+
+  // The create-group modal shares this sort, so follow changes made there.
+  useEffect(() => {
+    const handleChange = (event: Event) => {
+      const { store, key } = (event as CustomEvent).detail || {};
+      if (store !== 'settings' || key !== DISTRICT_SORT_SETTING) return;
+      getSettings([DISTRICT_SORT_SETTING])
+        .then(values => { if (isDistrictSort(values[DISTRICT_SORT_SETTING])) setDistrictSort(values[DISTRICT_SORT_SETTING]); })
+        .catch(error => console.error('Could not load the district sort.', error));
+    };
+    window.addEventListener('toonhqplus-db-changed', handleChange);
+    return () => window.removeEventListener('toonhqplus-db-changed', handleChange);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    getSettings([DESTINATION_SETTING])
+    getSettings([DESTINATION_SETTING, DISTRICT_SORT_SETTING])
       .then(values => {
         if (cancelled) return;
         if (typeof values[DESTINATION_SETTING] === 'string') {
           const savedDestinationIndex = DESTINATIONS.findIndex(destination => destination.label === values[DESTINATION_SETTING]);
           if (savedDestinationIndex >= 0) setDestinationIndex(savedDestinationIndex);
         }
+        if (isDistrictSort(values[DISTRICT_SORT_SETTING])) setDistrictSort(values[DISTRICT_SORT_SETTING]);
       })
       .catch(error => console.error('Could not load the Quick Teleport preferences.', error))
       .finally(() => {
@@ -376,10 +418,32 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
     };
   }, [districtMenuOpen]);
 
+  // Let the district list grow into the room below it, down to the bottom of the nearest
+  // clipping container (the sidebar clips anything past its border). Never shorter than 13rem.
+  useLayoutEffect(() => {
+    if (!districtMenuOpen) return;
+    const measure = () => {
+      const list = districtListRef.current;
+      if (!list) return;
+      let clipBottom = window.innerHeight;
+      for (let el: Element | null = list.parentElement; el; el = el.parentElement || ((el.getRootNode() as ShadowRoot).host ?? null)) {
+        const style = getComputedStyle(el);
+        if (style.overflowY !== 'visible' || style.overflowX !== 'visible') {
+          clipBottom = Math.min(clipBottom, el.getBoundingClientRect().bottom);
+        }
+      }
+      // 12px leaves room for the list padding, menu border and a small gap.
+      setDistrictListMaxHeight(Math.max(208, Math.floor(clipBottom - list.getBoundingClientRect().top - 12)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [districtMenuOpen, showDistrictIndicators]);
+
   useEffect(() => {
     if (!districtMenuOpen) return;
     selectedDistrictOptionRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [districtMenuOpen, districtId]);
+  }, [districtMenuOpen, districtId, districtListMaxHeight]);
 
   useEffect(() => {
     if (refreshCooldown <= 0) return;
@@ -543,6 +607,8 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
     : 'Select an active Toon to use Quick Create.';
   const disguiseRequirement = noToonReason ?? `Requires a Level 13 ${selectedDepartment} disguise. Current level: ${selectedSuitLevel}.`;
   const selectedDistrict = districts.find(district => String(district.id) === districtId);
+  const effectiveDistrictSort = getEffectiveDistrictSort(districtSort, showDistrictIndicators);
+  const sortedDistricts = sortDistricts(districts, effectiveDistrictSort, sortPopulationByDistrict);
   const toonIsOffline = boardingStatus === null;
   // Both buttons create a ToonHQ group, so neither works while the Toon is already in one.
   const sharedDisabledReason = !nativeState.connected
@@ -753,8 +819,28 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
           <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 text-white/40 transition-transform ${districtMenuOpen ? 'rotate-180' : ''}`}><path d="m6 9 6 6 6-6" /></svg>
         </button>
         {districtMenuOpen && (
-          <div role="listbox" aria-labelledby="teleport-district-label" className="absolute left-0 right-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-lg border border-white/10 bg-[#152c22] p-1 shadow-2xl custom-scrollbar">
-            {districts.map(district => {
+          <div className="absolute left-0 right-0 top-full z-50 mt-1 rounded-lg border border-white/10 bg-[#152c22] shadow-2xl">
+          <div role="group" aria-label="Sort districts" className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5">
+            <span className="mr-auto text-[10px] font-bold uppercase tracking-widest text-green-200/50">Sort</span>
+            {([['name', 'Name'], ...(showDistrictIndicators ? [['population', 'Population']] : [])] as [DistrictSort['key'], string][]).map(([key, label]) => {
+              const active = effectiveDistrictSort.key === key;
+              const arrow = active ? (effectiveDistrictSort.descending ? ' ↓' : ' ↑') : '';
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  title={active ? 'Click to reverse' : `Sort by ${label.toLowerCase()}`}
+                  onClick={() => selectDistrictSort(key)}
+                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${active ? 'bg-emerald-500/20 text-emerald-200' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}
+                >
+                  {label}{arrow}
+                </button>
+              );
+            })}
+          </div>
+          <div ref={districtListRef} role="listbox" aria-labelledby="teleport-district-label" className="overflow-y-auto p-1 custom-scrollbar" style={{ maxHeight: districtListMaxHeight }}>
+            {sortedDistricts.map(district => {
               const value = String(district.id);
               const selected = value === districtId;
               return (
@@ -765,12 +851,13 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
                   role="option"
                   aria-selected={selected}
                   onClick={() => { setDistrictId(value); setDistrictMenuOpen(false); }}
-                  className={`flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs font-bold transition-colors ${selected ? 'bg-emerald-500/20 text-emerald-200' : 'text-white/85 hover:bg-white/10'}`}
+                  className={`flex w-full cursor-pointer items-center rounded-md px-2.5 py-1.5 text-left text-xs font-bold transition-colors ${selected ? 'bg-emerald-500/20 text-emerald-200' : 'text-white/85 hover:bg-white/10'}`}
                 >
                   <span className="truncate">{district.name}</span>{showDistrictIndicators && <DistrictIndicators district={district} population={populationByDistrict[district.name]} />}
                 </button>
               );
             })}
+          </div>
           </div>
         )}
       </div>
