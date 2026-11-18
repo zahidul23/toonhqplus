@@ -773,7 +773,17 @@ export async function putGroupMembers(records: GroupMemberRecord[]): Promise<voi
   const db = await openDB();
   const t = tx(db, 'group_members', 'readwrite');
   const store = t.objectStore('group_members');
-  for (const r of valid) store.put(r);
+  // When a group closes, ToonHQ's page stamps every member with the closing
+  // time, including members who already left. Keep the earlier leave time we
+  // saved so those Toons still count as having left.
+  for (const r of valid) {
+    const request = store.get([r.groupId, r.toonId] as any);
+    request.onsuccess = () => {
+      const existing: GroupMemberRecord | undefined = request.result;
+      const earlier = existing?.left && r.left && Date.parse(existing.left) < Date.parse(r.left);
+      store.put(earlier ? { ...r, left: existing!.left } : r);
+    };
+  }
   await promisifyTx(t);
 }
 
