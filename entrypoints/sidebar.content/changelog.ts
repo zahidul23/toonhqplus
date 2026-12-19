@@ -20,7 +20,6 @@ export const changelog: ChangelogEntry[] = [
       'Facilities Calculator: Step through each round gag by gag',
       'Facilities Calculator: Pick Supervisor special moves each round, with Clerk summons and President reinforcements',
       'Facilities Calculator: Cog statuses show how each round starts and ends',
-      'Facilities and Boiler Calculators: Try the unreleased one-liner gags',
       'Boiler Calculator: Hover a round\'s damage for a breakdown by track',
       'Use the wiki\'s confirmed Supervisor evasion values',
       'Fix Drop SOS accuracy to follow the last single-target Drop',

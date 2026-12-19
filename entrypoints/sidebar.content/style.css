@@ -218,11 +218,12 @@
 }
 
 /* Calculator layouts follow the space available inside the Shticker Book. The Facilities
-   Calculator needs about 1450px once one-liners and the supervisor column show. */
+   Calculator fits in 1440px while one-liners are hidden (SHOW_ONE_LINERS); raise this
+   to 1600px when they show, since their column takes it to about 1450px. */
 .info-book-panel[data-book-calculator] {
   width: calc(100vw - 32px);
   min-width: 0;
-  max-width: 1600px;
+  max-width: 1440px;
 }
 [data-calculator-layout] { container-type: inline-size; }
 .gag-calculator-page { font-family: 'Nunito', sans-serif; }
@@ -239,7 +240,7 @@
   .boiler-calc-container { flex-direction: column; }
 }
 
-/* ToonCalc's compact sizes. The book panel is never wider than 1600px, so
+/* ToonCalc's compact sizes. The book panel is never wider than 1440px, so
    they always apply here, not only on small screens like on the website. */
 @media (min-width: 768px) {
   [data-calculator-layout] .gag-btn-base,

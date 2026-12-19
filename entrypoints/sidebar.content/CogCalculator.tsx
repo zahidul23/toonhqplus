@@ -23,6 +23,9 @@ import { staticUrl } from './calculatorAssets';
 
 // ─── Constants & Types ────────────────────────────────────────────────────────
 
+// One-liners aren't released yet, so their controls stay hidden. The logic is kept for when they are.
+const SHOW_ONE_LINERS = false;
+
 const COG_HEALTH: Record<number, number> = {
   1: 6, 2: 12, 3: 20, 4: 30, 5: 42, 6: 56, 7: 72, 8: 90, 9: 110, 10: 132,
   11: 156, 12: 196, 13: 224, 14: 254, 15: 286, 16: 320, 17: 356, 18: 394, 19: 434, 20: 476
@@ -995,7 +998,7 @@ function CogCalculatorContent() {
   const [lureBoostsTrap, setLureBoostsTrapState] = useState(readStoredLureBoostsTrap);
   const [oneLinerSettingsOpen, setOneLinerSettingsOpen] = useState(false);
   // A calculation that already uses one-liners opens with them shown.
-  const [oneLinersShown, setOneLinersShown] = useState(() => readStoredOneLinersShown() || selectedGagsByRound.some((round) => round.some(isOneLiner)));
+  const [oneLinersShown, setOneLinersShown] = useState(() => SHOW_ONE_LINERS && (readStoredOneLinersShown() || selectedGagsByRound.some((round) => round.some(isOneLiner))));
   /** Bumped on each reveal so the pop-in animation replays; 0 = no animation. */
   const [oneLinerRevealKey, setOneLinerRevealKey] = useState(0);
 
@@ -3111,7 +3114,7 @@ function CogCalculatorContent() {
         <div className="facility-picker flex flex-col gap-2 bg-black/40 rounded-xl p-3 h-fit">
           <div className="flex items-center justify-between gap-2 px-2 mb-1">
             <div className="text-base font-bold text-white">Gag Picker (Round {activeRound + 1})</div>
-            {oneLinerSettingsLink}
+            {SHOW_ONE_LINERS && oneLinerSettingsLink}
           </div>
           <div className="bg-black/20 rounded-lg p-4 border border-white/5 gag-picker-container overflow-x-auto">
             <div className="mx-auto flex w-max min-w-max gap-1 items-start">
@@ -3123,7 +3126,7 @@ function CogCalculatorContent() {
               </div>
 
               {/* Column 2: One-liners */}
-              <div className="one-liner-reveal" data-shown={oneLinersShown} inert={!oneLinersShown}>
+              {SHOW_ONE_LINERS && <div className="one-liner-reveal" data-shown={oneLinersShown} inert={!oneLinersShown}>
                 <div className="one-liner-cell flex flex-col gap-1" data-shown={oneLinersShown}>
                   {gagTracks.map((track, trackIdx) => (
                     <div key={track.id}>
@@ -3131,7 +3134,7 @@ function CogCalculatorContent() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </div>}
 
               {/* Column 3: SOS */}
               <div className="flex flex-col gap-1">

@@ -48,6 +48,9 @@ type FacilityInfo = {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
+// One-liners aren't released yet, so their controls stay hidden. The logic is kept for when they are.
+const SHOW_ONE_LINERS = false;
+
 const SELLBOT_DATA = {
   attacks: [
     { name: 'Tremor', scrap: '6 (+2)', steel: '15 (+8)', note: 'Base (+Overtime)' },
@@ -828,7 +831,7 @@ function GagPickerPanel({
           <div className="text-base font-bold text-white tabular-nums">
             Gag Picker (Round {activeCell.round + 1} · Gag {activeCell.slot + 1})
           </div>
-          <OneLinersToggle shown={oneLinersShown} onToggle={onToggleOneLiners} />
+          {SHOW_ONE_LINERS && <OneLinersToggle shown={oneLinersShown} onToggle={onToggleOneLiners} />}
         </div>
         <div className="overflow-y-auto custom-scrollbar p-1.5 space-y-3 rounded-lg">
           <SpecialGagsRow
@@ -1338,7 +1341,7 @@ function BoilerCalculator() {
   });
   const [lastAddedRound, setLastAddedRound] = useState<number | null>(null);
   // A calculation that already uses one-liners opens with them shown.
-  const [oneLinersShown, setOneLinersShown] = useState(() => readStoredOneLinersShown() || grid.some((round) => round.some((cell) => cell?.variant === 'oneliner')));
+  const [oneLinersShown, setOneLinersShown] = useState(() => SHOW_ONE_LINERS && (readStoredOneLinersShown() || grid.some((round) => round.some((cell) => cell?.variant === 'oneliner'))));
   /** Bumped when the one-liners are revealed, so they pop in; 0 skips the animation. */
   const [oneLinerRevealKey, setOneLinerRevealKey] = useState(0);
   const roundRowRefs = React.useRef<Array<HTMLDivElement | null>>([]);
