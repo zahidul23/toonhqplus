@@ -4,7 +4,7 @@ import type { GagTooltipContent, GagTooltipPosition } from './components/GagButt
 import { SelectedGagSlot } from './components/Cog/SelectedGagSlot';
 import { CalculatorPortalProvider, useCalculatorPortal } from './components/CalculatorPortal';
 import { AccuracyDetails, useMobileAccuracy } from './components/AccuracyDetails';
-import { getGagBaseAccuracy } from './gagAccuracy';
+import { getGagTooltipAccuracy } from './gagAccuracy';
 import { REMOTE_FIRE_COLOR, REWARD_CONTAINER_COLOR } from './rewardColors';
 import React, { useState, useId, useMemo, useEffect, useRef, useLayoutEffect } from 'react';
 import type { ReactNode } from 'react';
@@ -143,12 +143,12 @@ function getSelectedGagTooltip(gag: SelectedGag): GagTooltipContent | undefined 
   if (oneLiner) return getOneLinerTooltip(oneLiner);
   const sos = gag.variant === 'sos' ? SOS_GAGS[gag.trackId]?.find(card => card.gagIndex === gag.gagIndex) : undefined;
   if (sos) {
-    if (gag.trackId === 'toonsHit') return { name: sos.name, rounds: sos.rounds, description: '+75% gag accuracy' };
+    if (gag.trackId === 'toonsHit') return { name: sos.name, rounds: sos.rounds, description: '+75% Gag Accuracy' };
     if (sos.isRemote) return { name: sos.name, rounds: sos.rounds,
-      damage: sos.isHeal ? undefined : sos.dmgOthers, damageLabel: 'damage per round',
-      description: `${sos.dmgExpire} self damage on expiry` };
-    if (sos.isInstaKill) return { name: sos.name, description: 'Instantly defeats eligible Cogs' };
-    return { name: sos.name, accuracy: 100, damage: gag.trackId === 'lure' ? undefined : sos.damage,
+      damage: sos.isHeal ? undefined : sos.dmgOthers, damageLabel: 'Damage per Round',
+      description: `${sos.dmgExpire} Self Damage on Expiry` };
+    if (sos.isInstaKill) return { name: sos.name, description: 'Instantly Defeats Eligible Cogs' };
+    return { name: sos.name, accuracy: 'perfect', damage: gag.trackId === 'lure' ? undefined : sos.damage,
       rounds: gag.trackId === 'lure' ? sos.rounds : undefined };
   }
   const data = (gagsConfig as GagTrack[]).find(track => track.id === gag.trackId)?.gags[gag.gagIndex];
@@ -156,7 +156,7 @@ function getSelectedGagTooltip(gag: SelectedGag): GagTooltipContent | undefined 
   const organic = gag.variant === 'organic';
   return { name: `${organic ? 'Organic ' : ''}${data.name}`,
     damage: gag.trackId === 'lure' ? undefined : organic ? data.organic ?? data.base : data.base,
-    accuracy: getGagBaseAccuracy(gag.trackId, gag.gagIndex, organic),
+    accuracy: getGagTooltipAccuracy(gag.trackId, gag.gagIndex, organic),
     rounds: gag.trackId === 'lure' ? LURE_DURATIONS[gag.gagIndex] : undefined };
 }
 
@@ -621,9 +621,9 @@ const RemoteStarsPopup = ({ gagIndex, activePopup, setActivePopup }: any) => {
     setTooltip({ index, content: {
       name: remote.name,
       damage: remote.isHeal ? undefined : remote.dmgOthers,
-      damageLabel: 'damage per round',
+      damageLabel: 'Damage per Round',
       rounds: remote.rounds,
-      description: `${remote.dmgExpire} self damage on expiry`,
+      description: `${remote.dmgExpire} Self Damage on Expiry`,
     }, position: {
       left: Math.max(halfWidth + 8, Math.min(window.innerWidth - halfWidth - 8, bounds.left + bounds.width / 2)),
       top: below ? bounds.bottom + 8 : bounds.top - 8,
@@ -776,15 +776,15 @@ function GagTrackRow({ track, mode, onSelectGag, cogs, activePreset, cogDamages,
             title={titleText}
             organicTitle={organicTitle}
             tooltipContent={isOneLiner ? getOneLinerTooltip(gag) : track.id === 'toonsHit'
-              ? { name: gag.name, rounds: gag.rounds, description: '+75% gag accuracy' }
+              ? { name: gag.name, rounds: gag.rounds, description: '+75% Gag Accuracy' }
               : { name: `${isBase && isOrganic ? 'Organic ' : ''}${gag.name}`,
                   damage: track.id === 'lure' ? undefined : isBase ? (isOrganic ? gag.organic ?? gag.base : gag.base) : gag.damage,
-                  accuracy: isBase ? getGagBaseAccuracy(track.id, idx, isOrganic) : 100,
+                  accuracy: isBase ? getGagTooltipAccuracy(track.id, idx, isOrganic) : 'perfect',
                   rounds: track.id === 'lure' ? (isBase ? LURE_DURATIONS[idx] : gag.rounds) : undefined }}
             organicTooltipContent={isBase ? {
               name: `Organic ${gag.name}`,
               damage: track.id === 'lure' ? undefined : gag.organic ?? gag.base,
-              accuracy: getGagBaseAccuracy(track.id, idx, true),
+              accuracy: getGagTooltipAccuracy(track.id, idx, true),
               rounds: track.id === 'lure' ? LURE_DURATIONS[idx] : undefined,
             } : undefined}
             disabled={gagDisabled}
@@ -2723,7 +2723,7 @@ function CogCalculatorContent() {
                   <div className="font-black" style={{ color: track?.color ?? '#c4b5fd' }}>{track?.name ?? 'Special'}: {formatAccuracy(entry.accuracy)}%</div>
                   {entry.specialRule ? (entry.trackId !== 'trap' ? <div className="pl-2">{entry.specialRule}</div> : null) : <div className="pl-2">
                     <div>Base accuracy: {entry.baseAccuracy}%</div>
-                    {entry.organicBonus > 0 && <div>Organic bonus: +{entry.organicBonus}%{entry.baseAccuracy + entry.organicBonus > MAX_TOON_ACCURACY ? ' (base capped at 95%)' : ''}</div>}
+                    {entry.organicBonus > 0 && <div>Organic bonus: +{entry.organicBonus}%</div>}
                     <div>Effective evasion: {MAX_TRACK_EXP_BONUS - entry.defense > 0 ? '+' : ''}{MAX_TRACK_EXP_BONUS - entry.defense}%</div>
                     {entry.trapPlacementBonus > 0 && <div>Trap Bonus: +{entry.trapPlacementBonus}%</div>}
                     {entry.lureBonus > 0 && <div>Multi-Lure Bonus: +{entry.lureBonus}%</div>}

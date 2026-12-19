@@ -23,6 +23,9 @@ export const changelog: ChangelogEntry[] = [
       'Boiler Calculator: Hover a round\'s damage for a breakdown by track',
       'Use the wiki\'s confirmed Supervisor evasion values',
       'Fix Drop SOS accuracy to follow the last single-target Drop',
+      'Organic Presentation now has 100% base accuracy',
+      'Gag tooltips show base accuracy, with Trap and SOS gags marked Perfect',
+      'Accuracy reference: Overview tab with a Bonuses summary',
     ]
   },
   {

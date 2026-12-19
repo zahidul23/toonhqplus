@@ -33,7 +33,7 @@ const SUPERVISORS = [
 
 const ORGANIC_ICON = '/external/static/assets/gags/ttr/organic.webp';
 
-const SECTIONS = ['Base', 'Stuns', 'Lure'] as const;
+const SECTIONS = ['Overview', 'Stuns', 'Lure'] as const;
 type Section = (typeof SECTIONS)[number];
 
 const format = (value: number) => Number(value.toFixed(1)).toString();
@@ -87,7 +87,7 @@ function LureCell({ gagIndex }: { gagIndex: number }) {
       <span className="text-sm text-white">{value}%</span>
       <span className="flex items-center gap-0.5 text-[11px] text-lime-300" title="Organic Lure">
         <img src={staticUrl(ORGANIC_ICON)} alt="Organic" className="h-3 w-3 object-contain" />
-        {Math.min(value + 10, MAX_TOON_ACCURACY)}%
+        {value + 10}%
       </span>
     </div>
   );
@@ -123,7 +123,7 @@ function CogEvasion({ expBonus }: { expBonus: number }) {
   return (
     <div className="flex flex-1 flex-col">
       <Heading className="text-rose-300">Cog Evasion</Heading>
-      <div ref={scrollRef} className="custom-scrollbar relative h-40 min-h-40 grow overflow-y-auto rounded-md border border-white/10" tabIndex={0} aria-label="Cog evasion by level">
+      <div ref={scrollRef} className="custom-scrollbar relative h-60 min-h-60 grow overflow-y-auto rounded-md border border-white/10" tabIndex={0} aria-label="Cog evasion by level">
         <table className={`${TABLE} table-fixed`}>
           <thead className="sticky top-0 z-10 bg-[#0b2a1c]"><tr className="text-[11px] text-white/60">
             <th scope="col" className="w-[44%] border-r border-white/15 py-1.5 text-white">Cog</th>
@@ -152,25 +152,25 @@ function CogEvasion({ expBonus }: { expBonus: number }) {
   );
 }
 
-function BaseSection() {
+function OverviewSection() {
   // Highest gag unlocked (0-6 index) in the track; drives the Cog Evasion EXP column.
   const [expIndex, setExpIndex] = useState(6);
   return (
     <div className="flex flex-1 flex-col space-y-4">
       <div className="rounded-lg border border-white/10 bg-black/20 p-2 text-center">
         <div className="text-sm font-black text-white">
-          Gag <span className="text-lime-300">+ EXP</span> <span className="text-rose-300">− Evasion</span> <span className="text-sky-300">+ Bonuses</span>
+          Base <span className="text-lime-300">+ EXP</span> <span className="text-rose-300">− Evasion</span> <span className="text-sky-300">+ Bonuses</span>
         </div>
         <div className="text-[11px] font-bold text-white/55">Caps at {MAX_TOON_ACCURACY}% · overflow adds 0.04% per point<Star /></div>
       </div>
 
       <div>
-        <Heading>Gag Accuracy</Heading>
+        <Heading>Base Accuracy</Heading>
         <div className="grid grid-cols-5 gap-1">
           {UNIFORM_TRACKS.map(track => (
-            <div key={track} className="flex flex-col items-center gap-0.5 rounded-md bg-white/[0.04] py-1.5" title={`${trackOf(track).name}: ${TRACK_BASE_ACCURACY[track][0]}% for every gag`}>
+            <div key={track} className="flex flex-col items-center gap-0.5 rounded-md bg-white/[0.04] py-1.5" title={track === 'trap' ? 'Trap: always placed' : `${trackOf(track).name}: ${TRACK_BASE_ACCURACY[track][0]}% for every gag`}>
               <GagIcon track={track} gagIndex={5} />
-              <span className="text-sm font-black tabular-nums text-white">{TRACK_BASE_ACCURACY[track][0]}%</span>
+              <span className="text-sm font-black tabular-nums text-white">{track === 'trap' ? 'Perfect' : `${TRACK_BASE_ACCURACY[track][0]}%`}</span>
             </div>
           ))}
         </div>
@@ -197,9 +197,38 @@ function BaseSection() {
       </div>
 
       <CogEvasion expBonus={expIndex * EXP_BONUS_PER_GAG_LEVEL} />
+
+      <div>
+        <Heading className="text-sky-300">Bonuses</Heading>
+        <div className="space-y-1">
+          {BONUSES.map(bonus => (
+            <div key={bonus.name} className="rounded-md bg-white/[0.04] px-2 py-1.5">
+              <div className="text-xs font-black">
+                <span style={{ color: bonus.color }}>{bonus.name}</span>
+                {bonus.tracks && <span className="font-bold text-white/50"> to {bonus.tracks.map((track, index) => (
+                  <span key={track}>{index > 0 && '/'}<span style={{ color: trackOf(track).color }}>{trackOf(track).name}</span></span>
+                ))}</span>}
+              </div>
+              <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs font-bold text-white/80">
+                {bonus.values.map(([value, label]) => (
+                  <span key={label}><span className="font-black tabular-nums text-lime-300">{value}</span> {label}</span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
+
+// Bonuses listed at the end of the Overview tab; the Lure and Stuns tabs have the details.
+const BONUSES: { name: string; color: string; tracks?: AttackTrack[]; values: [string, string][] }[] = [
+  { name: 'Lure Bonus', color: trackOf('lure').color, tracks: ['lure'], values: [['+20%', 'same tier'], ['+15%', '1 tier lower'], ['+10%', '2 tiers lower']] },
+  { name: 'Trap Bonus', color: trackOf('trap').color, tracks: ['lure'], values: [['+10%', 'trapped Cog'], ['+5%', 'each extra trapped Cog']] },
+  { name: 'Stun Bonus', color: '#7dd3fc', tracks: ['sound', 'throw', 'squirt', 'drop'], values: [['+25%', 'per earlier gag that hit'], ['+50%', 'per Trap set off']] },
+  { name: 'SOS Bonus', color: '#d8b4fe', values: [[`+${TOONS_HIT_BONUS}%`, 'Toons Hit']] },
+];
 
 // Lure tiers span the gag row in order: $1 + Small Magnet, $5 + Big Magnet, then the rest.
 const LURE_TIER_SIZES = [2, 2, 3];
@@ -390,7 +419,7 @@ function StunSection() {
 }
 
 export function AccuracyReference() {
-  const [section, setSection] = useState<Section>('Base');
+  const [section, setSection] = useState<Section>('Overview');
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="grid shrink-0 grid-cols-3 gap-1" role="group" aria-label="Accuracy reference section">
@@ -402,11 +431,11 @@ export function AccuracyReference() {
         ))}
       </div>
       <div className="custom-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-1">
-        {section === 'Base' && <BaseSection />}
+        {section === 'Overview' && <OverviewSection />}
         {section === 'Lure' && <LureSection />}
         {section === 'Stuns' && <StunSection />}
-        {/* Only the Base tab's soft cap is unconfirmed, so the other tabs skip the disclaimer. */}
-        {section === 'Base' && <p className="mt-3 shrink-0 text-center text-[11px] font-bold text-white/45"><Star /> Unconfirmed, speculative value</p>}
+        {/* Only the Overview tab's soft cap is unconfirmed, so the other tabs skip the disclaimer. */}
+        {section === 'Overview' && <p className="mt-3 shrink-0 text-center text-[11px] font-bold text-white/45"><Star /> Unconfirmed, speculative value</p>}
       </div>
     </div>
   );

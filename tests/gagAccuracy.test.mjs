@@ -111,3 +111,10 @@ test('standalone SOS gag always hits', () => {
   const result = calculateGagAccuracy([gag('drop', 5, 'sos')], false, 20);
   assert.equal(entry(result, 'drop').accuracy, 100);
 });
+
+test('organic Presentation has 100 base accuracy, not capped at 95', () => {
+  // Organic Lure adds a flat +10 with no cap, so Presentation is 90 + 10.
+  const result = entry(calculateGagAccuracy([gag('lure', 6, 'organic')], false, 13), 'lure');
+  assert.equal(result.baseAccuracy + result.organicBonus, 100);
+  assert.equal(result.uncappedAccuracy, 100);
+});

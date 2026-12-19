@@ -108,7 +108,7 @@ test('test overrides change live one-liner stats and reset to the card stats', (
   applyOneLinerOverrides({ drop: { splashDamage: 30, bogus: 5 }, trap: { defenseDown: 0.75 } });
   assert.deepEqual(getGagHits(oneLiner('drop', 0), 2, 70), [{ cogIdx: 0, damage: 70 }, { cogIdx: 1, damage: 30 }]);
   assert.equal(ONE_LINERS.drop.bogus, undefined);
-  assert.equal(getOneLinerTooltip(ONE_LINERS.trap).description, '75% Defense Down for 1 round');
+  assert.equal(getOneLinerTooltip(ONE_LINERS.trap).description, '75% Defense Down for 1 Round');
   assert.equal(getOneLinerTooltip(ONE_LINERS.trap).accuracy, 100);
   const hole = damageGag('trap', ONE_LINERS.trap.damage, 'oneliner');
   assert.equal(calculateGagDamage([hole, damageGag('lure', 60), damageGag('drop', 40)], false).total, 100 + 40 + 30);

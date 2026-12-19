@@ -7,7 +7,7 @@ export type GagTooltipContent = {
   name: string;
   damage?: number;
   damageLabel?: string;
-  accuracy?: number;
+  accuracy?: number | 'perfect';
   rounds?: number;
   description?: string;
 };
@@ -48,9 +48,9 @@ export function GagTooltip({ id, content, position }: {
       className="gag-calculator-tooltip pointer-events-none fixed z-[2147483647] w-max min-w-48 max-w-[min(20rem,calc(100vw-1rem))] rounded-lg border border-white/15 bg-[#02120a] px-3 py-2.5 text-center shadow-xl"
       style={{ left, top: position.top, transform: `translate(-50%, ${position.below ? '0' : '-100%'})` }}>
       <div className="text-xs font-black leading-tight text-white">{content.name}</div>
-      {content.damage != null && <div className="mt-1 text-[11px] font-bold text-lime-300">{content.damage} {content.damageLabel ?? 'damage'}</div>}
-      {content.accuracy != null && <div className="mt-1 text-[11px] font-bold text-sky-300">{content.accuracy}% accuracy</div>}
-      {content.rounds != null && <div className="mt-1 text-[11px] font-bold text-white/70">{content.rounds} rounds</div>}
+      {content.damage != null && <div className="mt-1 text-[11px] font-bold text-lime-300">{content.damage} {content.damageLabel ?? 'Damage'}</div>}
+      {content.accuracy != null && <div className="mt-1 text-[11px] font-bold text-sky-300">{content.accuracy === 'perfect' ? 'Perfect' : `${content.accuracy}% Base`} Accuracy</div>}
+      {content.rounds != null && <div className="mt-1 text-[11px] font-bold text-white/70">{content.rounds} Rounds</div>}
       {content.description && <div className="mt-1 whitespace-pre-line text-[11px] font-bold text-amber-300">{content.description}</div>}
     </div>, root,
   );

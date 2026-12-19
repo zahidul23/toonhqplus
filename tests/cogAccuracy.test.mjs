@@ -278,3 +278,9 @@ test('Supervisors use their easy- and hard-mode tgtDef', () => {
     assert.equal(entry(result, 0, 'throw').defense, defense, id);
   }
 });
+
+test('organic Presentation adds its full +10 over the 95 base cap', () => {
+  const cogs = [{ id: '13', isLured: false, isTrapped: false }];
+  const { perCog } = calculateRoundAccuracy([{ trackId: 'lure', gagIndex: 6, variant: 'organic', target: 'all' }], cogs);
+  assert.equal(perCog[0].entries[0].rawAccuracy, 100);
+});

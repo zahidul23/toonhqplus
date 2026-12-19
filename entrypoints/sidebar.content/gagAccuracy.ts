@@ -27,7 +27,12 @@ const MAX_TOON_ACCURACY = 95;
 export function getGagBaseAccuracy(trackId: string, gagIndex: number, organic = false) {
   if (gagIndex === ONE_LINER_GAG_INDEX) return ONE_LINERS[trackId]?.accuracy ?? 100;
   const base = TRACK_BASE_ACCURACY[trackId as GagAccuracyTrackId]?.[gagIndex] ?? 100;
-  return trackId === 'lure' && organic ? Math.min(base + 10, MAX_TOON_ACCURACY) : base;
+  return trackId === 'lure' && organic ? base + 10 : base;
+}
+
+// Tooltips show Trap gags as Perfect rather than a number, since placing a Trap can't miss.
+export function getGagTooltipAccuracy(trackId: string, gagIndex: number, organic = false): number | 'perfect' {
+  return trackId === 'trap' && gagIndex !== ONE_LINER_GAG_INDEX ? 'perfect' : getGagBaseAccuracy(trackId, gagIndex, organic);
 }
 
 function applyEstimatedSoftCap(rawAccuracy: number) {
@@ -84,7 +89,7 @@ export function calculateGagAccuracy(gags: Array<GagAccuracySelection | null>, p
     const gagLevel = baselineGag.gagIndex;
     const organicBonus = trackId === 'lure' && baselineGag.variant === 'organic' ? 10 : 0;
     const baseAccuracy = getGagBaseAccuracy(trackId, gagLevel);
-    const adjustedBaseAccuracy = Math.min(baseAccuracy + organicBonus, MAX_TOON_ACCURACY);
+    const adjustedBaseAccuracy = baseAccuracy + organicBonus;
     const lureBonus = trackId === 'lure' ? getMultiLureBonus(trackGags, baselineGag) : 0;
     const lureAffectsGroup = baselineGag.variant === 'sos' || getLureType(baselineGag.gagIndex) === 'group';
     const trapPlacementCount = trackId === 'lure'

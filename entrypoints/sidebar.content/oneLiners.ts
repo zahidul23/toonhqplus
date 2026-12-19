@@ -325,11 +325,11 @@ const percent = (value = 0) => `${Math.round(value * 100)}%`;
 export function getOneLinerEffect(oneLiner: OneLiner): string | undefined {
   switch (oneLiner.trackId) {
     case 'trap':
-    case 'lure': return `${percent(oneLiner.defenseDown)} Defense Down for 1 round`;
-    case 'sound': return `${percent(oneLiner.damageUp)} Toon Damage Up for 1 turn`;
+    case 'lure': return `${percent(oneLiner.defenseDown)} Defense Down for 1 Round`;
+    case 'sound': return `${percent(oneLiner.damageUp)} Toon Damage Up for 1 Turn`;
     case 'throw': return 'Targets 2 Cogs';
-    case 'squirt': return `${oneLiner.splashDamage} damage to adjacent Cogs`;
-    case 'drop': return `${oneLiner.splashDamage} damage to the rest\nCogs Dazed for 1 turn`;
+    case 'squirt': return `${oneLiner.splashDamage} Damage to Adjacent Cogs`;
+    case 'drop': return `${oneLiner.splashDamage} Damage to the Rest\nCogs Dazed for 1 Turn`;
   }
 }
 

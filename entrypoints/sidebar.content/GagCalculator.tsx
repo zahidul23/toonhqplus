@@ -17,7 +17,7 @@ import { SOS_GAGS, LURE_DURATIONS } from './CogCalculator';
 import { GagButton, SosStars, SosCardImage } from './components/GagButton';
 import { staticUrl } from './calculatorAssets';
 import { AccuracyDetails, useMobileAccuracy } from './components/AccuracyDetails';
-import { calculateGagAccuracy, getGagBaseAccuracy } from './gagAccuracy';
+import { calculateGagAccuracy, getGagTooltipAccuracy } from './gagAccuracy';
 import { ONE_LINER_GAG_INDEX, ONE_LINERS, getGagImageStyle, getOneLinerTooltip } from './oneLiners';
 import type { OneLiner } from './oneLiners';
 
@@ -137,7 +137,7 @@ function AccuracyBreakdownTooltip({ breakdown, position, id, onClose }: {
             <div className="pl-2 text-[10px] font-bold leading-snug text-white/65">
               <div>Base accuracy: {entry.baseAccuracy}%</div>
               {entry.toonsHitBonus > 0 && <div>Toons Hit: +{entry.toonsHitBonus}%</div>}
-              {entry.organicBonus > 0 && <div>Organic bonus: +{entry.organicBonus}%{entry.baseAccuracy + entry.organicBonus > MAX_TOON_ACCURACY ? ' (base capped at 95%)' : ''}</div>}
+              {entry.organicBonus > 0 && <div>Organic bonus: +{entry.organicBonus}%</div>}
               <div>Maxed track EXP: +{entry.expBonus}%</div>
               <div>Level {breakdown.cogLevel} evasion: -{entry.defense}%</div>
               {entry.trapPlacementBonus > 0 && <>
@@ -179,11 +179,11 @@ function GagChoice({ gag, track, gagIndex, onSelect, organicMode = false }: {
 }) {
   const getTitle = (organic: boolean) => {
     const accuracy = track.id === 'lure'
-      ? Math.min(gag.base + (organic ? 10 : 0), MAX_TOON_ACCURACY)
+      ? gag.base + (organic ? 10 : 0)
       : TRACK_BASE_ACCURACY[track.id][gagIndex];
     const metric = track.id === 'lure'
-      ? `${accuracy}% accuracy, ${LURE_DURATIONS[gagIndex]} rounds`
-      : `${organic ? (gag.organic ?? gag.base) : gag.base} damage, ${accuracy}% accuracy`;
+      ? `${accuracy}% base accuracy, ${LURE_DURATIONS[gagIndex]} rounds`
+      : `${organic ? (gag.organic ?? gag.base) : gag.base} damage, ${track.id === 'trap' ? 'Perfect' : `${accuracy}% base`} accuracy`;
     return `${organic ? 'Organic ' : ''}${gag.name} (${metric})`;
   };
   const select = (variant: Variant) => onSelect({
@@ -197,11 +197,11 @@ function GagChoice({ gag, track, gagIndex, onSelect, organicMode = false }: {
     title={getTitle(organicMode)} organicTitle={getTitle(true)}
     tooltipContent={{ name: `${organicMode ? 'Organic ' : ''}${gag.name}`,
       damage: track.id === 'lure' ? undefined : organicMode ? gag.organic ?? gag.base : gag.base,
-      accuracy: getGagBaseAccuracy(track.id, gagIndex, organicMode),
+      accuracy: getGagTooltipAccuracy(track.id, gagIndex, organicMode),
       rounds: track.id === 'lure' ? LURE_DURATIONS[gagIndex] : undefined }}
     organicTooltipContent={{ name: `Organic ${gag.name}`,
       damage: track.id === 'lure' ? undefined : gag.organic ?? gag.base,
-      accuracy: getGagBaseAccuracy(track.id, gagIndex, true),
+      accuracy: getGagTooltipAccuracy(track.id, gagIndex, true),
       rounds: track.id === 'lure' ? LURE_DURATIONS[gagIndex] : undefined }}
     hasOrganic={true} isOrganicActive={organicMode}
     onClick={() => select(organicMode ? 'organic' : 'base')}
@@ -218,13 +218,13 @@ function SosChoice({ gag, track, gagIndex, onSelect, disabled = false }: {
   tooltipBelow?: boolean;
   tooltipAlign?: TooltipAlign;
 }) {
-  const metric = track.id === 'lure' ? `100% accuracy, ${gag.rounds} rounds` : `${gag.damage} damage, 100% accuracy`;
+  const metric = track.id === 'lure' ? `Perfect accuracy, ${gag.rounds} rounds` : `${gag.damage} damage, Perfect accuracy`;
   return <GagButton
     imageSrc={gag.image} imageAlt={gag.name} color={track.color}
     imageScale={1.15}
     title={`${gag.name} (${metric})`} disabled={disabled}
     tooltipContent={{ name: gag.name, damage: track.id === 'lure' ? undefined : gag.damage,
-      accuracy: 100, rounds: track.id === 'lure' ? gag.rounds : undefined }}
+      accuracy: 'perfect', rounds: track.id === 'lure' ? gag.rounds : undefined }}
     onClick={() => onSelect({ trackId: track.id, gagIndex, variant: 'sos', name: gag.name,
       image: gag.image, color: track.color, damage: gag.damage, stars: gag.stars })}
     stars={gag.stars}
@@ -238,8 +238,8 @@ function OneLinerChoice({ oneLiner, track, onSelect }: {
 }) {
   const image = staticUrl(`/external/static/assets/gags/${oneLiner.image}`);
   const metric = track.id === 'lure'
-    ? `${oneLiner.accuracy}% accuracy, ${oneLiner.rounds} round`
-    : `${oneLiner.damage} damage, ${oneLiner.accuracy}% accuracy`;
+    ? `${oneLiner.accuracy}% base accuracy, ${oneLiner.rounds} round`
+    : `${oneLiner.damage} damage, ${oneLiner.accuracy}% base accuracy`;
   return <GagButton
     imageSrc={image} imageAlt={oneLiner.name} color={track.color} imageScale={oneLiner.imageScale}
     title={`${oneLiner.name} (${metric})`}

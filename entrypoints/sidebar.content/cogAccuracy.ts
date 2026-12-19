@@ -230,7 +230,7 @@ export function calculateRoundAccuracy(
         : TRACK_BASE_ACCURACY[trackId]?.[gag.gagIndex] ?? 100;
       const getOrganicBonus = (gag: NonNullable<AccuracyGag>) => trackId === 'lure' && gag.variant === 'organic' ? 10 : 0;
       const baseline = pickAccuracyBaseline(baselineCandidates,
-        (gag) => Math.min(getBaseAccuracy(gag) + getOrganicBonus(gag), MAX_TOON_ACCURACY));
+        (gag) => getBaseAccuracy(gag) + getOrganicBonus(gag));
       const baseAccuracy = getBaseAccuracy(baseline);
       const organicBonus = getOrganicBonus(baseline);
       // In a mixed single/group Lure track, the single-target gag supplies the
@@ -245,7 +245,7 @@ export function calculateRoundAccuracy(
       const receivesLuredRatio = trackId === 'sound'
         || ((trackId === 'throw' || trackId === 'squirt') && allTrackGags.some((gag) => gag.gagIndex === 6));
       const luredRatio = receivesLuredRatio ? getLuredRatioBonus(roundGags, roundCogs, trackId) : 0;
-      const rawAccuracy = Math.min(baseAccuracy + organicBonus, MAX_TOON_ACCURACY) + MAX_TRACK_EXP_BONUS - defense
+      const rawAccuracy = baseAccuracy + organicBonus + MAX_TRACK_EXP_BONUS - defense
         + (trackId === 'lure' ? trapPlacementBonus + lureBonus : inheritedStunBonus + luredRatio) + toonsHitBonus;
       const hasSos = trackGags.some((gag) => gag.variant === 'sos');
       let accuracy = applyAccuracySoftCap(rawAccuracy);

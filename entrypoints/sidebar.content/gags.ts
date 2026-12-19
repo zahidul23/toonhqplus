@@ -141,7 +141,7 @@ export const gags =
             name: "Presentation",
             image: "ttr/presentation.png",
             base: 90,
-            organic: 95
+            organic: 100
         }]
     }, {
         id: "sound",
