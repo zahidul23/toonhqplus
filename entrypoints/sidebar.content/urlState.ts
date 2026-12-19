@@ -1,4 +1,6 @@
-type GagVariant = 'base' | 'organic' | 'sos';
+import { ONE_LINER_GAG_INDEX, ONE_LINERS } from './oneLiners.ts';
+
+type GagVariant = 'base' | 'organic' | 'sos' | 'oneliner';
 
 type EncodedGag = {
   trackId: string;
@@ -12,7 +14,7 @@ type EncodedCogGag = EncodedGag & {
 };
 
 const TRACK_IDS = ['trap', 'lure', 'sound', 'throw', 'squirt', 'drop', 'special', 'toonsHit'] as const;
-const VARIANTS = ['base', 'organic', 'sos'] as const;
+const VARIANTS = ['base', 'organic', 'sos', 'oneliner'] as const;
 const EMPTY_GAG_CODE = '00';
 
 const trackToIndex = new Map<string, number>(TRACK_IDS.map((trackId, index) => [trackId, index]));
@@ -48,6 +50,9 @@ function decodeGagCode(code: string): EncodedGag | null {
   const trackId = TRACK_IDS[trackIndex];
   const variant = VARIANTS[variantIndex];
   if (!trackId || !variant) return null;
+  // Codes in the one-liner range only name a real one-liner; anything else
+  // there was never produced by the app and stays empty, as it used to.
+  if (variant === 'oneliner' && (gagIndex !== ONE_LINER_GAG_INDEX || !ONE_LINERS[trackId])) return null;
 
   return { trackId, gagIndex, variant };
 }

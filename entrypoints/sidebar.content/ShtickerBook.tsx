@@ -1,6 +1,12 @@
 import { GagButton as SharedGagButton, SosStars, SosCardImage } from './components/GagButton';
-import { CalculatorPortalProvider } from './components/CalculatorPortal';
-import React, { useEffect, useMemo, useState, memo } from 'react';
+import type { GagTooltipContent } from './components/GagButton';
+import { SelectedGagSlot } from './components/Cog/SelectedGagSlot';
+import { CalculatorPortalProvider, useCalculatorPortal } from './components/CalculatorPortal';
+import React, { Fragment, useEffect, useMemo, useState, memo } from 'react';
+import { createPortal } from 'react-dom';
+import { staticUrl } from './calculatorAssets';
+import { DAMAGE_BONUS_KINDS } from './damageBonusKinds';
+import { ONE_LINER_GAG_INDEX, ONE_LINERS, getOneLinerEffect, readStoredOneLinersShown, storeOneLinersShown } from './oneLiners';
 import { gags as gagsConfig } from './gags';
 import { CogCalculator } from './CogCalculator';
 import { GagCalculator } from './GagCalculator';
@@ -16,7 +22,7 @@ type InfoBookTab = 'facilities' | 'field_office' | 'boiler_calc' | 'cog_calc' | 
 
 type AllowedGagTrackId = 'throw' | 'squirt' | 'sound';
 type BoilerRoundType = 'neutral' | 'fired_up' | 'defense' | 'meltdown';
-type GagVariant = 'base' | 'organic' | 'sos';
+type GagVariant = 'base' | 'organic' | 'sos' | 'oneliner';
 type SelectedGagCell = { trackId: AllowedGagTrackId; gagIndex: number; variant: GagVariant } | null;
 
 type FacilitySubtype = {
@@ -113,7 +119,8 @@ const SOS_MOE = 'https://rendition.toontownrewritten.com/render/7401000001000000
 const SOS_SID = 'https://rendition.toontownrewritten.com/render/7401010101000b000b8b0101000101010400000000000000000000000000000000/portrait/128x128.webp';
 const SOS_BARB = 'https://rendition.toontownrewritten.com/render/7407020201011a011a0a1d17001717010400000000000000000000000000000000/portrait/128x128.webp';
 
-const allowedGagTrackIds: AllowedGagTrackId[] = ['throw', 'squirt', 'sound'];
+// In attack order: Sound goes before Throw and Squirt.
+const allowedGagTrackIds: AllowedGagTrackId[] = ['sound', 'throw', 'squirt'];
 const SOS_SOUND_GAGS: Array<{ gagIndex: number; damage: number; image: string; name: string }> = [
   { gagIndex: 3, damage: 35, image: SOS_BARB, name: "Barbara Seville" },
   { gagIndex: 4, damage: 55, image: SOS_SID, name: "Sid Sonata" },
@@ -315,7 +322,7 @@ function getBoilerRoundDamage(
   round: SelectedGagCell[],
   roundType: BoilerRoundType,
   getCellDamage: (cell: SelectedGagCell) => number,
-) {
+): { tracks: TrackRoundDamage[]; total: number } {
   const counts: Record<AllowedGagTrackId, number> = { throw: 0, squirt: 0, sound: 0 };
   const trackBaseDamages: Record<AllowedGagTrackId, number> = { throw: 0, squirt: 0, sound: 0 };
 
@@ -327,23 +334,29 @@ function getBoilerRoundDamage(
     trackBaseDamages[cell.trackId] += cellBase;
   }
 
-  let base = 0, firedUpExtra = 0, repeatExtra = 0, total = 0;
   const isFiredUp = roundType === 'fired_up' || roundType === 'meltdown';
+  // The Conch Shell's Toon Damage Up boosts every gag this round, Sound included.
+  const damageUp = Math.max(0, ...round.map((cell) =>
+    cell?.variant === 'oneliner' ? ONE_LINERS[cell.trackId]?.damageUp ?? 0 : 0
+  ));
 
+  const tracks: TrackRoundDamage[] = [];
+  let total = 0;
   for (const trackId of allowedGagTrackIds) {
-    const trackBase = trackBaseDamages[trackId];
-    if (!trackBase) continue;
-
-    const trackFiredUpExtra = isFiredUp ? Math.ceil(trackBase * 0.5) : 0;
-    const trackRepeatExtra = counts[trackId] > 1 ? Math.ceil(trackBase * 0.2) : 0;
-
-    base += trackBase;
-    firedUpExtra += trackFiredUpExtra;
-    repeatExtra += trackRepeatExtra;
-    total += trackBase + trackFiredUpExtra + trackRepeatExtra;
+    const base = trackBaseDamages[trackId];
+    if (!base) continue;
+    const track: TrackRoundDamage = {
+      trackId,
+      base,
+      sameGag: counts[trackId] > 1 ? Math.ceil(base * 0.2) : 0,
+      firedUp: isFiredUp ? Math.ceil(base * 0.5) : 0,
+      damageUp: damageUp > 0 ? Math.ceil(base * damageUp) : 0,
+    };
+    tracks.push(track);
+    total += track.base + track.sameGag + track.firedUp + track.damageUp;
   }
 
-  return { base, firedUpExtra, repeatExtra, total };
+  return { tracks, total };
 }
 
 function clampNumber(value: number, min: number, max: number) {
@@ -443,10 +456,6 @@ function DamageBadge({ value, className = '' }: { value: number; className?: str
   );
 }
 
-function MinusDamageBubble({ value }: { value: number }) {
-  return <></>;
-}
-
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
 function FireIcon({ className = 'h-4 w-4' }: { className?: string }) {
@@ -506,25 +515,20 @@ function XIcon({ width = 10, height = 10 }: { width?: number; height?: number })
 type GagButtonProps = {
   imageSrc: string;
   imageAlt: string;
+  imageScale?: number;
   color: string;
   title: string;
-  damage: number;
+  tooltipContent?: GagTooltipContent;
   stars?: number;
   disabled?: boolean;
   onClick: () => void;
   overlayBottomRight?: React.ReactNode;
-  overlayBottom?: React.ReactNode;
-  overlayTopLeft?: React.ReactNode;
 };
 
-const GagButton = memo(({ imageSrc, imageAlt, color, title, damage, stars, disabled = false, onClick, overlayBottomRight, overlayBottom, overlayTopLeft }: GagButtonProps) => (
+const GagButton = memo(({ imageSrc, imageAlt, imageScale, color, title, tooltipContent, stars, disabled = false, onClick, overlayBottomRight }: GagButtonProps) => (
   <div className="boiler-gag relative min-w-0">
-    <SharedGagButton imageSrc={imageSrc} imageAlt={imageAlt} color={color} title={title}
-      tooltipContent={{ name: imageAlt, damage, accuracy: stars ? 100 : undefined }}
-      stars={stars} disabled={disabled} onClick={onClick}
-      overlayTopRight={<MinusDamageBubble value={damage} />}
-      overlayBottom={overlayBottom || overlayTopLeft ? <>{overlayBottom}{overlayTopLeft}</> : undefined}
-    />
+    <SharedGagButton imageSrc={imageSrc} imageAlt={imageAlt} imageScale={imageScale} color={color} title={title}
+      tooltipContent={tooltipContent} stars={stars} disabled={disabled} onClick={onClick} />
     {/* Outside the button so the .gag-btn-base img sizing doesn't stretch the badge. */}
     {overlayBottomRight && (
       <div className="pointer-events-none absolute -top-1.5 -right-1.5 z-10 drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
@@ -543,91 +547,126 @@ type GagTrack = {
   gags: Array<{ name: string; image: string; base: number; organic?: number }>;
 };
 
-function SosBadge() {
+/** One track's damage in a round: its gags' base damage plus each bonus. */
+type TrackRoundDamage = {
+  trackId: AllowedGagTrackId;
+  base: number;
+  sameGag: number;
+  firedUp: number;
+  damageUp: number;
+};
+
+type SelectGag = (trackId: AllowedGagTrackId, gagIndex: number, variant: GagVariant) => void;
+
+/**
+ * Tooltip for a gag in the picker or a round slot. The boiler never misses and
+ * is a single target, so accuracy and one-liner splash are left out; only the
+ * Conch Shell's Damage Up changes its damage.
+ */
+function getBoilerGagTooltip(track: GagTrack, gagIndex: number, variant: GagVariant): GagTooltipContent | undefined {
+  if (variant === 'oneliner') {
+    const oneLiner = ONE_LINERS[track.id];
+    if (!oneLiner) return;
+    return { name: oneLiner.name, damage: oneLiner.damage, description: oneLiner.damageUp ? getOneLinerEffect(oneLiner) : undefined };
+  }
+  if (variant === 'sos') {
+    const sos = SOS_SOUND_GAGS.find((card) => card.gagIndex === gagIndex);
+    return sos && { name: sos.name, damage: sos.damage };
+  }
+  const gag = track.gags[gagIndex];
+  if (!gag) return;
+  return variant === 'organic'
+    ? { name: `Organic ${gag.name}`, damage: gag.organic ?? gag.base }
+    : { name: gag.name, damage: gag.base };
+}
+
+function OneLinersToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const label = shown ? 'Hide One-Liners' : 'Show One-Liners';
   return (
-    <span className="inline-flex h-4 items-center rounded-md bg-yellow-400/15 px-1.5 py-0.5 text-yellow-200 border border-yellow-400/25">
-      <StarIcon className="text-yellow-300" />
-      <span className="ml-1">SOS</span>
-    </span>
+    <button type="button" onClick={onToggle} aria-label={label} aria-pressed={shown}
+      title={shown ? 'Hide the unreleased one-liner gags' : 'Show the unreleased one-liner gags'}
+      className={`group -my-2 flex shrink-0 cursor-pointer items-center gap-2 text-[11px] font-black uppercase tracking-wide transition-colors hover:text-white ${shown ? 'text-white/50' : 'text-emerald-200'}`}>
+      <img src={staticUrl('/external/static/assets/gags/oneliner/one_liners.webp')} alt=""
+        className={`h-10 w-10 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] transition-transform group-hover:scale-110 group-active:scale-95 ${shown ? 'opacity-60 group-hover:opacity-100' : ''}`} />
+      {label}
+    </button>
   );
 }
 
-function SosSoundPicker({
-  track,
+/** The row above the tracks: one-liners from the left, SOS Sound cards from the right. */
+function SpecialGagsRow({
+  gagTracks,
   activeCell,
-  roundStats,
   isSosUsedInRound,
-  onSelect,
+  onSelectGag,
   isFinished,
+  oneLinersShown,
+  oneLinerRevealKey,
 }: {
-  track: GagTrack;
+  gagTracks: GagTrack[];
   activeCell: { round: number; slot: number };
-  roundStats: Array<{ roundType: BoilerRoundType }>;
   isSosUsedInRound: (round: number, gagIndex: number) => boolean;
-  onSelect: (gagIndex: number) => void;
+  onSelectGag: SelectGag;
   isFinished: boolean;
+  oneLinersShown: boolean;
+  /** Bumped when the one-liners are revealed, so they pop in; 0 skips the animation. */
+  oneLinerRevealKey: number;
 }) {
+  const soundTrack = gagTracks.find((track) => track.id === 'sound');
+  const cols = soundTrack?.gags.length ?? 7;
+  const spacerCount = Math.max(0, cols - gagTracks.length - SOS_SOUND_GAGS.length);
+  const spacer = (key: string) => <div key={key} aria-hidden="true" className="gag-btn-base invisible" />;
+
   return (
-    <div className="flex gap-1">
-      <div className='gag-btn-base invisible' aria-hidden="true"></div>
-      <div className='gag-btn-base invisible' aria-hidden="true"></div>
-      <div className='gag-btn-base invisible' aria-hidden="true"></div>
-      <div className='gag-btn-base invisible' aria-hidden="true"></div>
-      {SOS_SOUND_GAGS.map((sos) => {
-        const gag = track.gags[sos.gagIndex];
-        const roundType = roundStats[activeCell.round]?.roundType;
-        const disabled = isFinished || isSosUsedInRound(activeCell.round, sos.gagIndex);
+    <div className="flex gap-1 px-1">
+      {gagTracks.map((track, trackIdx) => {
+        const oneLiner = ONE_LINERS[track.id];
+        if (!oneLinersShown || !oneLiner) return spacer(`one-liner-${track.id}`);
         return (
-          <GagButton
-            key={`sos-${sos.gagIndex}`}
-            imageSrc={sos.image}
-            imageAlt={sos.name}
-            color={track.color}
-            title={`${sos.name} (${sos.damage})`}
-            damage={sos.damage}
-            disabled={disabled}
-            onClick={() => onSelect(sos.gagIndex)}
-            stars={sos.gagIndex}
-          />
+          <div key={`one-liner-${track.id}-${oneLinerRevealKey}`} className={oneLinerRevealKey ? 'one-liner-pop' : undefined}
+            style={oneLinerRevealKey ? { animationDelay: `${trackIdx * 45}ms` } : undefined}>
+            <GagButton
+              imageSrc={staticUrl(`/external/static/assets/gags/${oneLiner.image}`)}
+              imageAlt={oneLiner.name}
+              imageScale={oneLiner.imageScale}
+              color={track.color}
+              title={`${oneLiner.name} (${oneLiner.damage})`}
+              tooltipContent={getBoilerGagTooltip(track, ONE_LINER_GAG_INDEX, 'oneliner')}
+              disabled={isFinished}
+              onClick={() => onSelectGag(track.id, ONE_LINER_GAG_INDEX, 'oneliner')}
+            />
+          </div>
         );
       })}
+      {Array.from({ length: spacerCount }, (_, i) => spacer(`spacer-${i}`))}
+      {SOS_SOUND_GAGS.map((sos) => (
+        <GagButton
+          key={`sos-${sos.gagIndex}`}
+          imageSrc={sos.image}
+          imageAlt={sos.name}
+          color={soundTrack?.color ?? '#64748b'}
+          title={`${sos.name} (${sos.damage})`}
+          tooltipContent={soundTrack && getBoilerGagTooltip(soundTrack, sos.gagIndex, 'sos')}
+          disabled={isFinished || isSosUsedInRound(activeCell.round, sos.gagIndex)}
+          onClick={() => onSelectGag('sound', sos.gagIndex, 'sos')}
+          stars={sos.gagIndex}
+        />
+      ))}
     </div>
   );
 }
 
 function GagTrackPicker({
   track,
-  activeCell,
-  roundStats,
-  isSosUsedInRound,
   onSelectGag,
   isFinished,
 }: {
   track: GagTrack;
-  activeCell: { round: number; slot: number };
-  roundStats: Array<{ roundType: BoilerRoundType }>;
-  isSosUsedInRound: (round: number, gagIndex: number) => boolean;
-  onSelectGag: (trackId: AllowedGagTrackId, gagIndex: number, variant: GagVariant) => void;
+  onSelectGag: SelectGag;
   isFinished: boolean;
 }) {
   return (
-    //border border-white/10 bg-black/20 rounded-lg
     <div className="flex flex-col gap-1 px-1">
-      {/* <div className="mb-1 flex items-center justify-between">
-        <div className="text-xs font-black uppercase tracking-widest text-white/80">{track.name}</div>
-      </div> */}
-
-      {track.id === 'sound' && (
-        <SosSoundPicker
-          track={track}
-          activeCell={activeCell}
-          roundStats={roundStats}
-          isSosUsedInRound={isSosUsedInRound}
-          onSelect={(gagIndex) => onSelectGag('sound', gagIndex, 'sos')}
-          isFinished={isFinished}
-        />
-      )}
-
       {/* Base gags row */}
       <div className="flex gap-1">
         {track.gags.map((gag, idx) => (
@@ -637,7 +676,7 @@ function GagTrackPicker({
             imageAlt={gag.name}
             color={track.color}
             title={`${gag.name} (${gag.base})`}
-            damage={gag.base}
+            tooltipContent={getBoilerGagTooltip(track, idx, 'base')}
             disabled={isFinished}
             onClick={() => onSelectGag(track.id, idx, 'base')}
           />
@@ -646,29 +685,26 @@ function GagTrackPicker({
 
       {/* Organic gags row */}
       <div className="flex gap-1">
-        {track.gags.map((gag, idx) => {
-          const organicDamage = gag.organic ?? gag.base;
-          return (
-            <GagButton
-              key={`${track.id}-${gag.name}-organic`}
-              imageSrc={`https://toonhq.org/static/assets/gags/${gag.image}`}
-              imageAlt={`${gag.name} organic`}
-              color={track.color}
-              title={`${gag.name} (Organic ${organicDamage})`}
-              damage={organicDamage}
-              disabled={isFinished}
-              onClick={() => onSelectGag(track.id, idx, 'organic')}
-              overlayBottomRight={
-                <img
-                  src="https://toonhq.org/static/assets/gags/ttr/organic.webp"
-                  alt="Organic"
-                  draggable="false"
-                  className="h-5 w-5 object-contain"
-                />
-              }
-            />
-          );
-        })}
+        {track.gags.map((gag, idx) => (
+          <GagButton
+            key={`${track.id}-${gag.name}-organic`}
+            imageSrc={`https://toonhq.org/static/assets/gags/${gag.image}`}
+            imageAlt={`${gag.name} organic`}
+            color={track.color}
+            title={`${gag.name} (Organic ${gag.organic ?? gag.base})`}
+            tooltipContent={getBoilerGagTooltip(track, idx, 'organic')}
+            disabled={isFinished}
+            onClick={() => onSelectGag(track.id, idx, 'organic')}
+            overlayBottomRight={
+              <img
+                src="https://toonhq.org/static/assets/gags/ttr/organic.webp"
+                alt="Organic"
+                draggable="false"
+                className="h-5 w-5 object-contain"
+              />
+            }
+          />
+        ))}
       </div>
     </div>
   );
@@ -764,20 +800,24 @@ function GagPickerPanel({
   maxHp,
   gagTracks,
   activeCell,
-  roundStats,
   isSosUsedInRound,
   onSelectGag,
   isFinished,
+  oneLinersShown,
+  oneLinerRevealKey,
+  onToggleOneLiners,
 }: {
   stars: number;
   onSetStars: (n: 1 | 2 | 3 | 4) => void;
   maxHp: number;
   gagTracks: GagTrack[];
   activeCell: { round: number; slot: number };
-  roundStats: Array<{ roundType: BoilerRoundType }>;
   isSosUsedInRound: (round: number, gagIndex: number) => boolean;
-  onSelectGag: (trackId: AllowedGagTrackId, gagIndex: number, variant: GagVariant) => void;
+  onSelectGag: SelectGag;
   isFinished: boolean;
+  oneLinersShown: boolean;
+  oneLinerRevealKey: number;
+  onToggleOneLiners: () => void;
 }) {
   return (
     <section className="rounded-xl flex flex-col min-h-0 h-full overflow-hidden">
@@ -785,19 +825,25 @@ function GagPickerPanel({
 
       <div className="min-h-0 rounded-xl flex flex-col p-1.5 overflow-hidden bg-black/40" >
         <div className="flex items-center justify-between gap-2 px-1.5 py-1">
-          <div className="text-base font-bold text-white">Gags</div>
           <div className="text-base font-bold text-white tabular-nums">
-            Round {activeCell.round + 1} - Gag {activeCell.slot + 1}
+            Gag Picker (Round {activeCell.round + 1} · Gag {activeCell.slot + 1})
           </div>
+          <OneLinersToggle shown={oneLinersShown} onToggle={onToggleOneLiners} />
         </div>
         <div className="overflow-y-auto custom-scrollbar p-1.5 space-y-3 rounded-lg">
+          <SpecialGagsRow
+            gagTracks={gagTracks}
+            activeCell={activeCell}
+            isSosUsedInRound={isSosUsedInRound}
+            onSelectGag={onSelectGag}
+            isFinished={isFinished}
+            oneLinersShown={oneLinersShown}
+            oneLinerRevealKey={oneLinerRevealKey}
+          />
           {gagTracks.map((track) => (
             <GagTrackPicker
               key={track.id}
               track={track}
-              activeCell={activeCell}
-              roundStats={roundStats}
-              isSosUsedInRound={isSosUsedInRound}
               onSelectGag={onSelectGag}
               isFinished={isFinished}
             />
@@ -810,9 +856,7 @@ function GagPickerPanel({
 
 type RoundStat = {
   roundType: BoilerRoundType;
-  base: number;
-  firedUpExtra: number;
-  repeatExtra: number;
+  tracks: TrackRoundDamage[];
   total: number;
   rolling: number;
 };
@@ -836,7 +880,6 @@ const RoundSlotButton = memo(({
   roundIndex,
   gagTracks,
   activeCell,
-  getCellDamage,
   onSetActiveCell,
   onClearSlot,
 }: {
@@ -845,19 +888,17 @@ const RoundSlotButton = memo(({
   roundIndex: number;
   gagTracks: GagTrack[];
   activeCell: { round: number; slot: number };
-  getCellDamage: (cell: SelectedGagCell) => number;
   onSetActiveCell: (cell: { round: number; slot: number }) => void;
   onClearSlot: (round: number, slot: number) => void;
 }) => {
   const isActive = activeCell.round === roundIndex && activeCell.slot === slotIndex;
   const track = cell ? gagTracks.find((t) => t.id === cell.trackId) : null;
+  const oneLiner = cell?.variant === 'oneliner' ? ONE_LINERS[cell.trackId] : null;
   const gag = cell && track ? track.gags[cell.gagIndex] : null;
-  const cellDamage = cell ? getCellDamage(cell) : 0;
 
   const sosInfo = cell?.variant === 'sos' ? SOS_SOUND_GAGS.find(s => s.gagIndex === cell.gagIndex) : null;
-  const imgSrc = sosInfo ? sosInfo.image : (gag ? `https://toonhq.org/static/assets/gags/${gag.image}` : null);
-
-  const name = sosInfo ? sosInfo.name : gag?.name || null;
+  const imgSrc = sosInfo ? sosInfo.image : oneLiner ? staticUrl(`/external/static/assets/gags/${oneLiner.image}`) : gag ? `https://toonhq.org/static/assets/gags/${gag.image}` : null;
+  const tooltip = cell && track ? getBoilerGagTooltip(track, cell.gagIndex, cell.variant) : undefined;
 
   const handleClick = () => {
     if (cell) {
@@ -868,20 +909,19 @@ const RoundSlotButton = memo(({
   };
 
   return (
-    <button
-      type="button"
+    <SelectedGagSlot
+      content={tooltip}
       onClick={handleClick}
       className={`round-slot-btn group relative flex h-10 w-10 items-center justify-center rounded-md border transition-colors cursor-pointer ${isActive ? 'border-emerald-400/70 bg-emerald-500/10' : cell ? 'hover:brightness-75' : 'border-white/10 bg-black/25 hover:bg-black/35'
         }`}
-      style={cell && track ? { backgroundColor: track.color, borderColor: track.color } : undefined}
-      title={name ? `${name} (${cellDamage}) — click to remove` : 'Click a gag to insert'}
+      style={cell && track ? { backgroundColor: track.color, borderColor: track.color } : {}}
     >
       {/* Fixed-size container so filled and empty slots are identical dimensions */}
       <div className="h-8 w-8 flex items-center justify-center">
-        {imgSrc ? (cell?.variant === 'sos' ? <SosCardImage src={imgSrc} alt={name || 'SOS'} /> : (
+        {imgSrc ? (cell?.variant === 'sos' ? <SosCardImage src={imgSrc} alt={tooltip?.name ?? 'SOS'} /> : (
           <img
             src={imgSrc}
-            alt={name || 'Gag'}
+            alt={tooltip?.name ?? 'Gag'}
             draggable="false"
             className="h-8 w-8 rounded-sm object-contain drop-shadow-md"
           />
@@ -889,30 +929,112 @@ const RoundSlotButton = memo(({
           <span className="h-8 w-8 rounded-sm" />
         )}
       </div>
-      {!!cellDamage && (
-        <div className="absolute right-1 top-1">
-          <MinusDamageBubble value={cellDamage} />
-        </div>
-      )}
       {cell?.variant === 'organic' && (
         <div className="absolute -top-2 -right-2 drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
           <img src="https://toonhq.org/static/assets/gags/ttr/organic.webp" alt="Organic" draggable="false" className="h-5 w-5 object-contain" />
         </div>
       )}
       {cell?.variant === 'sos' && <SosStars count={sosInfo?.gagIndex ?? 0} />}
-    </button>
+    </SelectedGagSlot>
   );
 });
+
+const bonusColor = (id: string) => DAMAGE_BONUS_KINDS.find((kind) => kind.id === id)?.color;
+// Bonus damage kinds in the round breakdown, in display order.
+const ROUND_BONUS_KINDS = [
+  { key: 'sameGag', label: 'Same-gag', color: bonusColor('same') },
+  { key: 'firedUp', label: 'Fired Up', color: '#f87171' },
+  { key: 'damageUp', label: 'Damage Up', color: bonusColor('damageUp') },
+] as const;
+
+const ROUND_TYPE_LABELS: Record<BoilerRoundType, string> = {
+  neutral: 'Neutral round',
+  fired_up: 'Fired Up round',
+  defense: 'Defense round',
+  meltdown: 'Meltdown round',
+};
+
+const getTrackTotal = (line: TrackRoundDamage) =>
+  line.base + ROUND_BONUS_KINDS.reduce((sum, kind) => sum + line[kind.key], 0);
+
+/** The round's damage, with a hover breakdown by track: base damage, then each bonus. */
+function RoundDamage({ roundIndex, stats, gagTracks }: {
+  roundIndex: number;
+  stats: RoundStat;
+  gagTracks: GagTrack[];
+}) {
+  const root = useCalculatorPortal();
+  const [position, setPosition] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  if (!stats.total) return null;
+
+  const show = (element: HTMLElement) => {
+    const bounds = element.getBoundingClientRect();
+    const below = window.innerHeight - bounds.bottom >= 180;
+    setPosition({ below, left: bounds.right, top: below ? bounds.bottom + 6 : bounds.top - 6 });
+  };
+  const usedKinds = ROUND_BONUS_KINDS.filter((kind) => stats.tracks.some((track) => track[kind.key] > 0));
+
+  return (
+    <>
+      <div className="cursor-default text-sm font-black tabular-nums text-red-300"
+        onMouseEnter={(event) => show(event.currentTarget)} onMouseLeave={() => setPosition(null)}>
+        -{stats.total}
+      </div>
+      {position && createPortal(
+        <div role="tooltip" className="gag-calculator-tooltip pointer-events-none fixed z-[2147483647] w-max max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-white/15 bg-[#02120a] text-left shadow-xl"
+          style={{ left: position.left, top: position.top, transform: `translate(-100%, ${position.below ? '0' : '-100%'})` }}>
+          <div className="flex items-center justify-between gap-4 border-b border-white/10 bg-white/[0.04] px-3 py-2">
+            <div className="leading-tight">
+              <div className="text-sm font-black text-white">Round {roundIndex + 1} Damage</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-white/45">{ROUND_TYPE_LABELS[stats.roundType]}</div>
+            </div>
+            <div className="text-lg font-black tabular-nums text-red-300">-{stats.total}</div>
+          </div>
+          <div className="grid items-center gap-x-4 gap-y-1 px-3 py-2 text-right tabular-nums"
+            style={{ gridTemplateColumns: `auto repeat(${usedKinds.length + 2}, auto)` }}>
+            <span />
+            <span className="text-[9px] font-black uppercase tracking-wider text-white/45">Base</span>
+            {usedKinds.map((kind) => (
+              <span key={kind.key} className="text-[9px] font-black uppercase tracking-wider" style={{ color: kind.color }}>{kind.label}</span>
+            ))}
+            <span className="text-[9px] font-black uppercase tracking-wider text-white/45">Total</span>
+            {stats.tracks.map((line) => {
+              const track = gagTracks.find((t) => t.id === line.trackId);
+              return (
+                <Fragment key={line.trackId}>
+                  <span className="flex items-center gap-1.5 text-left text-xs font-black text-white">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: track?.color }} aria-hidden="true" />
+                    {track?.name ?? line.trackId}
+                  </span>
+                  <span className="text-xs font-bold text-white/80">{line.base}</span>
+                  {usedKinds.map((kind) => line[kind.key] > 0
+                    ? <span key={kind.key} className="text-xs font-bold" style={{ color: kind.color }}>+{line[kind.key]}</span>
+                    : <span key={kind.key} className="text-xs font-bold text-white/20">–</span>)}
+                  <span className="text-xs font-black text-white">{getTrackTotal(line)}</span>
+                </Fragment>
+              );
+            })}
+            {stats.tracks.length > 1 && <>
+              <span className="col-span-full my-0.5 h-px bg-white/10" />
+              <span className="text-left text-[10px] font-black uppercase tracking-wider text-white/45">All</span>
+              <span className="text-xs font-bold text-white/80">{stats.tracks.reduce((sum, line) => sum + line.base, 0)}</span>
+              {usedKinds.map((kind) => (
+                <span key={kind.key} className="text-xs font-bold" style={{ color: kind.color }}>+{stats.tracks.reduce((sum, line) => sum + line[kind.key], 0)}</span>
+              ))}
+              <span className="text-xs font-black text-red-300">{stats.total}</span>
+            </>}
+          </div>
+        </div>, root)}
+    </>
+  );
+}
 
 function RoundRow({
   roundIndex,
   round,
   stats,
-  remainingHpAfter,
-  rowDamage,
   activeCell,
   gagTracks,
-  getCellDamage,
   onSetActiveCell,
   onClearSlot,
   rowRef,
@@ -920,11 +1042,8 @@ function RoundRow({
   roundIndex: number;
   round: SelectedGagCell[];
   stats: RoundStat;
-  remainingHpAfter: number;
-  rowDamage: number;
   activeCell: { round: number; slot: number };
   gagTracks: GagTrack[];
-  getCellDamage: (cell: SelectedGagCell) => number;
   onSetActiveCell: (cell: { round: number; slot: number }) => void;
   onClearSlot: (round: number, slot: number) => void;
   rowRef: (el: HTMLDivElement | null) => void;
@@ -959,7 +1078,6 @@ function RoundRow({
                 roundIndex={roundIndex}
                 gagTracks={gagTracks}
                 activeCell={activeCell}
-                getCellDamage={getCellDamage}
                 onSetActiveCell={onSetActiveCell}
                 onClearSlot={onClearSlot}
               />
@@ -967,9 +1085,9 @@ function RoundRow({
           ))}
         </div>
 
-        {/* Remaining HP after this round */}
+        {/* Damage this round, with a breakdown on hover */}
         <div className="ml-auto shrink-0 text-right w-[4em]">
-          <div className="text-sm font-black tabular-nums text-red-300"> {rowDamage != 0 && `-${rowDamage}`}</div>
+          <RoundDamage roundIndex={roundIndex} stats={stats} gagTracks={gagTracks} />
         </div>
       </div>
     </div>
@@ -983,10 +1101,8 @@ type RoundRowsColumnProps = {
   borderColor: string;
   grid: SelectedGagCell[][];
   roundStats: RoundStat[];
-  maxHp: number;
   activeCell: { round: number; slot: number };
   gagTracks: GagTrack[];
-  getCellDamage: (cell: SelectedGagCell) => number;
   onSetActiveCell: (cell: { round: number; slot: number }) => void;
   onClearSlot: (round: number, slot: number) => void;
   roundRowRefs: React.MutableRefObject<Array<HTMLDivElement | null>>;
@@ -994,8 +1110,8 @@ type RoundRowsColumnProps = {
 
 function RoundRowsColumn({
   rounds, label, labelColor, borderColor,
-  grid, roundStats, maxHp, activeCell, gagTracks,
-  getCellDamage, onSetActiveCell, onClearSlot, roundRowRefs,
+  grid, roundStats, activeCell, gagTracks,
+  onSetActiveCell, onClearSlot, roundRowRefs,
 }: RoundRowsColumnProps) {
   return (
     <div className={`flex-1 rounded-lg border ${borderColor} p-1.5 space-y-1.5`}>
@@ -1006,11 +1122,8 @@ function RoundRowsColumn({
           roundIndex={roundIndex}
           round={grid[roundIndex]}
           stats={roundStats[roundIndex]}
-          remainingHpAfter={clampNumber(maxHp - (roundStats[roundIndex]?.rolling ?? 0), 0, maxHp)}
-          rowDamage={roundStats[roundIndex].total ?? 0}
           activeCell={activeCell}
           gagTracks={gagTracks}
-          getCellDamage={getCellDamage}
           onSetActiveCell={onSetActiveCell}
           onClearSlot={onClearSlot}
           rowRef={(el) => { roundRowRefs.current[roundIndex] = el; }}
@@ -1021,16 +1134,14 @@ function RoundRowsColumn({
 }
 
 function RoundPhaseGroup({
-  group, grid, roundStats, maxHp, activeCell, gagTracks,
-  getCellDamage, onSetActiveCell, onClearSlot, roundRowRefs,
+  group, grid, roundStats, activeCell, gagTracks,
+  onSetActiveCell, onClearSlot, roundRowRefs,
 }: {
   group: PhaseGroup;
   grid: SelectedGagCell[][];
   roundStats: RoundStat[];
-  maxHp: number;
   activeCell: { round: number; slot: number };
   gagTracks: GagTrack[];
-  getCellDamage: (cell: SelectedGagCell) => number;
   onSetActiveCell: (cell: { round: number; slot: number }) => void;
   onClearSlot: (round: number, slot: number) => void;
   roundRowRefs: React.MutableRefObject<Array<HTMLDivElement | null>>;
@@ -1044,11 +1155,8 @@ function RoundPhaseGroup({
             roundIndex={roundIndex}
             round={grid[roundIndex]}
             stats={roundStats[roundIndex]}
-            remainingHpAfter={clampNumber(maxHp - (roundStats[roundIndex]?.rolling ?? 0), 0, maxHp)}
-            rowDamage={roundStats[roundIndex].total ?? 0}
             activeCell={activeCell}
             gagTracks={gagTracks}
-            getCellDamage={getCellDamage}
             onSetActiveCell={onSetActiveCell}
             onClearSlot={onClearSlot}
             rowRef={(el) => { roundRowRefs.current[roundIndex] = el; }}
@@ -1080,10 +1188,8 @@ function RoundPhaseGroup({
         borderColor={isFiredUpFullyMeltdown ? 'border-red-700/60 bg-[#21080c]' : 'border-red-500/20 bg-red-900'}
         grid={grid}
         roundStats={roundStats}
-        maxHp={maxHp}
         activeCell={activeCell}
         gagTracks={gagTracks}
-        getCellDamage={getCellDamage}
         onSetActiveCell={onSetActiveCell}
         onClearSlot={onClearSlot}
         roundRowRefs={roundRowRefs}
@@ -1095,10 +1201,8 @@ function RoundPhaseGroup({
         borderColor={isDefenseFullyMeltdown ? 'border-red-700/60 bg-[#21080c]' : 'border-sky-500/20 bg-sky-900'}
         grid={grid}
         roundStats={roundStats}
-        maxHp={maxHp}
         activeCell={activeCell}
         gagTracks={gagTracks}
-        getCellDamage={getCellDamage}
         onSetActiveCell={onSetActiveCell}
         onClearSlot={onClearSlot}
         roundRowRefs={roundRowRefs}
@@ -1118,7 +1222,6 @@ function RoundsPanel({
   maxHp,
   roundRowRefs,
   roundsScrollRef,
-  getCellDamage,
   onSetActiveCell,
   onClearSlot,
   onClearAll,
@@ -1133,7 +1236,6 @@ function RoundsPanel({
   maxHp: number;
   roundRowRefs: React.MutableRefObject<Array<HTMLDivElement | null>>;
   roundsScrollRef: React.MutableRefObject<HTMLDivElement | null>;
-  getCellDamage: (cell: SelectedGagCell) => number;
   onSetActiveCell: (cell: { round: number; slot: number }) => void;
   onClearSlot: (round: number, slot: number) => void;
   onClearAll: () => void;
@@ -1171,10 +1273,8 @@ function RoundsPanel({
             group={group}
             grid={grid}
             roundStats={roundStats}
-            maxHp={maxHp}
             activeCell={activeCell}
             gagTracks={gagTracks}
-            getCellDamage={getCellDamage}
             onSetActiveCell={onSetActiveCell}
             onClearSlot={onClearSlot}
             roundRowRefs={roundRowRefs}
@@ -1237,6 +1337,10 @@ function BoilerCalculator() {
     return getInitialGrid(initStars);
   });
   const [lastAddedRound, setLastAddedRound] = useState<number | null>(null);
+  // A calculation that already uses one-liners opens with them shown.
+  const [oneLinersShown, setOneLinersShown] = useState(() => readStoredOneLinersShown() || grid.some((round) => round.some((cell) => cell?.variant === 'oneliner')));
+  /** Bumped when the one-liners are revealed, so they pop in; 0 skips the animation. */
+  const [oneLinerRevealKey, setOneLinerRevealKey] = useState(0);
   const roundRowRefs = React.useRef<Array<HTMLDivElement | null>>([]);
   const roundsScrollRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -1292,6 +1396,7 @@ function BoilerCalculator() {
 
   const getCellDamage = (cell: SelectedGagCell): number => {
     if (!cell) return 0;
+    if (cell.variant === 'oneliner') return ONE_LINERS[cell.trackId]?.damage ?? 0;
     const track = gagTracks.find((t) => t.id === cell.trackId);
     const gag = track?.gags?.[cell.gagIndex];
     if (!gag) return 0;
@@ -1302,6 +1407,13 @@ function BoilerCalculator() {
     }
     if (cell.variant === 'organic') return gag.organic ?? gag.base ?? 0;
     return gag.base ?? 0;
+  };
+
+  const toggleOneLiners = () => {
+    const shown = !oneLinersShown;
+    storeOneLinersShown(shown);
+    setOneLinersShown(shown);
+    if (shown) setOneLinerRevealKey((key) => key + 1);
   };
 
   const isSosUsedInRound = (roundIndex: number, gagIndex: number) => {
@@ -1326,10 +1438,10 @@ function BoilerCalculator() {
         roundType = 'meltdown';
       }
 
-      const { base, firedUpExtra, repeatExtra, total } = getBoilerRoundDamage(round, roundType, getCellDamage);
+      const { tracks, total } = getBoilerRoundDamage(round, roundType, getCellDamage);
 
       rolling += total;
-      stats.push({ roundType, base, firedUpExtra, repeatExtra, total, rolling });
+      stats.push({ roundType, tracks, total, rolling });
     }
     return stats;
   }, [grid, stars, maxHp, gagTracks]);
@@ -1412,10 +1524,12 @@ function BoilerCalculator() {
         maxHp={maxHp}
         gagTracks={gagTracks}
         activeCell={activeCell}
-        roundStats={roundStats}
         isSosUsedInRound={isSosUsedInRound}
         onSelectGag={selectGag}
         isFinished={isFinished}
+        oneLinersShown={oneLinersShown}
+        oneLinerRevealKey={oneLinerRevealKey}
+        onToggleOneLiners={toggleOneLiners}
       />
       <RoundsPanel
         stars={stars}
@@ -1428,7 +1542,6 @@ function BoilerCalculator() {
         maxHp={maxHp}
         roundRowRefs={roundRowRefs}
         roundsScrollRef={roundsScrollRef}
-        getCellDamage={getCellDamage}
         onSetActiveCell={setActiveCell}
         onClearSlot={clearSlot}
         onClearAll={handleClearAll}

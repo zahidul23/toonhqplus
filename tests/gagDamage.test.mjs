@@ -39,7 +39,7 @@ test('defense rounds down each gag separately, including organic and SOS damage'
   assert.equal(twoTrunks.total, 36);
   const mixedPies = calculateGagDamage([gag('throw', 44), gag('throw', 40)], true, 0, 25);
   assert.deepEqual(mixedPies, {
-    base: 63, knockback: 32, bonuses: [{ trackId: 'throw', amount: 13 }], remote: 0, total: 108,
+    base: 63, knockback: 32, bonuses: [{ trackId: 'throw', amount: 13 }], effects: [], remote: 0, total: 108,
   });
   assert.equal(calculateGagDamage([gag('sound', 75)], false, 0, 25).total, 56);
 });

@@ -1,3 +1,5 @@
+import { getOneLinerOrderLevel, ONE_LINER_GAG_INDEX } from './oneLiners.ts';
+
 /** Apply the Factory Foreman's Defense Up status to gag base damage. */
 export function applyDefenseUp(
   damage: number,
@@ -33,12 +35,43 @@ export type CogKillState = {
 /**
  * Game order of gags within one track: lower gag level first, then by toon
  * position. Toon #1 is the rightmost laff meter, so the rightmost slot goes first.
+ * One-liners act at the tester's chosen order level (5.5 by default: after
+ * level 5 at index 4, before level 6 at index 5).
  */
 export function compareTrackAttackOrder(
   a: { slot: number; gagIndex: number },
   b: { slot: number; gagIndex: number },
 ): number {
-  return a.gagIndex - b.gagIndex || b.slot - a.slot;
+  const orderIndex = (gagIndex: number) => gagIndex === ONE_LINER_GAG_INDEX ? getOneLinerOrderLevel() - 1 : gagIndex;
+  return orderIndex(a.gagIndex) - orderIndex(b.gagIndex) || b.slot - a.slot;
+}
+
+/** Damage that lands on a Cog as one hit, when its last attack (in game order) lands. */
+export type TrackRun = { endAttack: number; amount: number };
+
+/**
+ * Split one Cog's base damage from a track into the hits the game lands.
+ * `attackDamage[i]` is what the i-th attack in game order deals this Cog, or
+ * null when that attack doesn't touch it. Consecutive attacks on the Cog land
+ * together; an attack on another Cog in between starts a new hit. So one hit
+ * can finish a 2.0 Cog's outer shell and the next lands on its skelecog.
+ */
+export function getCogTrackRuns(attackDamage: ReadonlyArray<number | null>): TrackRun[] {
+  const runs: TrackRun[] = [];
+  let current: TrackRun | null = null;
+  attackDamage.forEach((damage, attackIdx) => {
+    if (damage === null) {
+      current = null;
+      return;
+    }
+    if (!current) {
+      current = { endAttack: attackIdx, amount: 0 };
+      runs.push(current);
+    }
+    current.endAttack = attackIdx;
+    current.amount += damage;
+  });
+  return runs;
 }
 
 /**
@@ -82,4 +115,35 @@ export function getFacilityDefenseDownStacks(
 ): number {
   if (isClubPresident(cogId)) return cogLayers.filter(layer => layer === 0).length;
   return hasExplicitDefenseDown ? 3 : 0;
+}
+
+type RoundGag = { trackId: string; gagIndex: number; target: 'single' | 'all'; targetIdx?: number } | null;
+
+/** Target of the last single-target gag of `trackId` in game order, if any. */
+export function getLastSingleTargetIdx(roundGags: readonly RoundGag[], trackId: string): number | undefined {
+  const singles = roundGags.flatMap((gag, slot) => gag?.trackId === trackId
+    && gag.target === 'single'
+    && typeof gag.targetIdx === 'number'
+    ? [{ slot, gagIndex: gag.gagIndex, targetIdx: gag.targetIdx }]
+    : []).sort(compareTrackAttackOrder);
+  return singles[singles.length - 1]?.targetIdx;
+}
+
+/**
+ * Whether a Drop gag misses `cogIdx`. Drop always misses a lured Cog. A group
+ * Drop SOS hits only if the last single-target Drop in game order hits, and
+ * with the SOS in play that Drop misses only when its target is lured. Gags
+ * cannot miss a remote-controlled Cog.
+ */
+export function dropMissesCog(
+  gag: { target: 'single' | 'all' },
+  cogIdx: number,
+  roundGags: readonly RoundGag[],
+  luredCogs: readonly boolean[],
+  remoteCogs: readonly boolean[],
+): boolean {
+  if (luredCogs[cogIdx]) return true;
+  if (gag.target !== 'all' || remoteCogs[cogIdx]) return false;
+  const lastDropTarget = getLastSingleTargetIdx(roundGags, 'drop');
+  return lastDropTarget !== undefined && !!luredCogs[lastDropTarget];
 }

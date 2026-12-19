@@ -1,11 +1,12 @@
 import { getToonsHitRounds, TOONS_HIT_BONUS } from './toonsHit.ts';
+import { ONE_LINER_GAG_INDEX, ONE_LINERS, pickAccuracyBaseline } from './oneLiners.ts';
 
 const TRACK_IDS = ['trap', 'lure', 'sound', 'throw', 'squirt', 'drop'] as const;
 export type GagAccuracyTrackId = (typeof TRACK_IDS)[number];
 export type GagAccuracySelection = {
   trackId: GagAccuracyTrackId | 'toonsHit';
   gagIndex: number;
-  variant: 'base' | 'organic' | 'sos';
+  variant: 'base' | 'organic' | 'sos' | 'oneliner';
 };
 
 const TRACK_BASE_ACCURACY: Record<GagAccuracyTrackId, readonly number[]> = {
@@ -24,6 +25,7 @@ const MAX_TRACK_EXP_BONUS = 60;
 const MAX_TOON_ACCURACY = 95;
 
 export function getGagBaseAccuracy(trackId: string, gagIndex: number, organic = false) {
+  if (gagIndex === ONE_LINER_GAG_INDEX) return ONE_LINERS[trackId]?.accuracy ?? 100;
   const base = TRACK_BASE_ACCURACY[trackId as GagAccuracyTrackId]?.[gagIndex] ?? 100;
   return trackId === 'lure' && organic ? Math.min(base + 10, MAX_TOON_ACCURACY) : base;
 }
@@ -32,7 +34,7 @@ function applyEstimatedSoftCap(rawAccuracy: number) {
   if (rawAccuracy <= MAX_TOON_ACCURACY) return Math.max(0, rawAccuracy);
   return Math.min(100, MAX_TOON_ACCURACY + (rawAccuracy - MAX_TOON_ACCURACY) * 0.04);
 }
-function getLureType(gagIndex: number) { return gagIndex === 6 || gagIndex % 2 === 1 ? 'group' : 'single'; }
+function getLureType(gagIndex: number) { return gagIndex === ONE_LINER_GAG_INDEX ? 'single' : gagIndex === 6 || gagIndex % 2 === 1 ? 'group' : 'single'; }
 function getLureTier(gagIndex: number) { return Math.min(3, Math.floor(gagIndex / 2) + 1); }
 function getMultiLureBonus(lures: GagAccuracySelection[], baseline: GagAccuracySelection) {
   const baselineType = getLureType(baseline.gagIndex);
@@ -78,10 +80,10 @@ export function calculateGagAccuracy(gags: Array<GagAccuracySelection | null>, p
   for (const trackId of TRACK_IDS) {
     const trackGags = gags.filter((gag): gag is GagAccuracySelection => gag?.trackId === trackId);
     if (!trackGags.length) continue;
-    const baselineGag = trackGags.reduce((highest, gag) => gag.gagIndex > highest.gagIndex ? gag : highest);
+    const baselineGag = pickAccuracyBaseline(trackGags, (gag) => getGagBaseAccuracy(trackId, gag.gagIndex, gag.variant === 'organic'));
     const gagLevel = baselineGag.gagIndex;
     const organicBonus = trackId === 'lure' && baselineGag.variant === 'organic' ? 10 : 0;
-    const baseAccuracy = TRACK_BASE_ACCURACY[trackId][gagLevel];
+    const baseAccuracy = getGagBaseAccuracy(trackId, gagLevel);
     const adjustedBaseAccuracy = Math.min(baseAccuracy + organicBonus, MAX_TOON_ACCURACY);
     const lureBonus = trackId === 'lure' ? getMultiLureBonus(trackGags, baselineGag) : 0;
     const lureAffectsGroup = baselineGag.variant === 'sos' || getLureType(baselineGag.gagIndex) === 'group';

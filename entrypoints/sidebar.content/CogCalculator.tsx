@@ -1,5 +1,5 @@
 import { TOONS_HIT_CARDS, TOONS_HIT_COLOR, getToonsHitRounds } from './toonsHit';
-import { GagButton, GagTooltip, SosCardImage, SosStars } from './components/GagButton';
+import { GagButton, GagTooltip, HoverTip, SosCardImage, SosStars } from './components/GagButton';
 import type { GagTooltipContent, GagTooltipPosition } from './components/GagButton';
 import { SelectedGagSlot } from './components/Cog/SelectedGagSlot';
 import { CalculatorPortalProvider, useCalculatorPortal } from './components/CalculatorPortal';
@@ -7,12 +7,19 @@ import { AccuracyDetails, useMobileAccuracy } from './components/AccuracyDetails
 import { getGagBaseAccuracy } from './gagAccuracy';
 import { REMOTE_FIRE_COLOR, REWARD_CONTAINER_COLOR } from './rewardColors';
 import React, { useState, useId, useMemo, useEffect, useRef, useLayoutEffect } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { gags as gagsConfig } from './gags';
-import { calculateRoundAccuracy as calculateRoundAccuracyCore } from './cogAccuracy';
+import { calculateRoundAccuracy as calculateRoundAccuracyCore, MAX_TOON_ACCURACY, MAX_TRACK_EXP_BONUS } from './cogAccuracy';
 import { clearRemoteIfDestroyed, wakeRemoteControlledCog } from './remoteRules';
-import { applyDefenseUp, getFacilityDefenseDownStacks, getLayersBeforeLastHit, isClubPresident } from './facilityDamage';
+import { applyDefenseUp, compareTrackAttackOrder, dropMissesCog, getCogTrackRuns, getFacilityDefenseDownStacks, getLayersBeforeLastHit, isClubPresident } from './facilityDamage';
 import type { TrackHit } from './facilityDamage';
+import { DEFAULT_ONE_LINER_ORDER_LEVEL, ONE_LINERS, ONE_LINER_GAG_INDEX, applyOneLinerOverrides, gagHitsCog, getGagHits, getGagImageStyle, getLureBoostsTrap, getOneLiner, getOneLinerTooltip, getPickedTarget, hasOneLinerSplash, isOneLiner, readStoredLureBoostsTrap, readStoredOneLinerOrderLevel, readStoredOneLinerOverrides, readStoredOneLinersShown, setLureBoostsTrap, setOneLinerOrderLevel, storeLureBoostsTrap, storeOneLinerOrderLevel, storeOneLinerOverrides, storeOneLinersShown } from './oneLiners';
+import type { OneLinerOverrides } from './oneLiners';
+import { OneLinerSettings } from './components/Cog/OneLinerSettings';
+import { RoundStepper } from './components/Cog/RoundStepper';
+import { DAMAGE_BONUS_KINDS, getDamageBonusKind } from './damageBonusKinds';
+import { staticUrl } from './calculatorAssets';
 
 // ─── Constants & Types ────────────────────────────────────────────────────────
 
@@ -24,21 +31,6 @@ const COG_HEALTH: Record<number, number> = {
 // Keep these as canonical decimal values. Constructing 0.6 as 0.2 * 3
 // produces 0.6000000000000001 in JavaScript and changes Math.ceil outcomes.
 const DEFENSE_DOWN_MULTIPLIERS = [0, 0.2, 0.4, 0.6];
-const TRACK_BASE_ACCURACY: Record<string, readonly number[]> = {
-  trap: [100, 100, 100, 100, 100, 100, 100], lure: [60, 55, 70, 65, 80, 75, 90],
-  sound: [95, 95, 95, 95, 95, 95, 95], throw: [75, 75, 75, 75, 75, 75, 75],
-  squirt: [95, 95, 95, 95, 95, 95, 95], drop: [50, 50, 50, 50, 50, 50, 50],
-};
-const COG_DEFENSE: Record<number, number> = {
-  1: 2, 2: 5, 3: 10, 4: 15, 5: 20, 6: 25, 7: 30, 8: 35, 9: 40, 10: 45,
-  11: 50, 12: 55, 13: 60, 14: 60, 15: 60, 16: 65, 17: 65, 18: 65, 19: 65, 20: 65,
-};
-const SUPERVISOR_EVASION: Record<string, number> = {
-  factory_scrap: 50, factory_steel: 50, mint_coin: 50, mint_bullion: 50,
-  office_junior: 55, office_senior: 55, golf_fairway: 45, golf_fringe: 45,
-};
-const MAX_TRACK_EXP_BONUS = 60;
-const MAX_TOON_ACCURACY = 95;
 
 import { browser } from 'wxt/browser';
 
@@ -51,7 +43,7 @@ function getExtensionImageUrl(path: string): string {
   }
 }
 
-const COG_CHOICES = [
+export const COG_CHOICES = [
   ...[...Array(20)].map((_, i) => ({
     id: `${i + 1}`,
     label: `Level ${i + 1}`,
@@ -76,7 +68,7 @@ const SKELECOG_IMAGES = {
   bossbot: getExtensionImageUrl('images/Skelecog-bossbot-thebigcheese.webp'),
 } as const;
 
-function getSkelecogImage(preset?: string | null) {
+export function getSkelecogImage(preset?: string | null) {
   if (!preset) return SKELECOG_IMAGES.sellbot;
   if (/mint/i.test(preset)) return SKELECOG_IMAGES.cashbot;
   if (/office/i.test(preset)) return SKELECOG_IMAGES.lawbot;
@@ -138,12 +130,14 @@ export const LURE_DURATIONS: Record<number, number> = {
   0: 3, 1: 3, 2: 4, 3: 4, 4: 5, 5: 5, 6: 9
 };
 
-type GagVariant = 'base' | 'organic' | 'sos';
-type SelectedGag = { trackId: string; gagIndex: number; variant: GagVariant; target: 'single' | 'all'; targetIdx?: number } | null;
+type GagVariant = 'base' | 'organic' | 'sos' | 'oneliner';
+export type SelectedGag = { trackId: string; gagIndex: number; variant: GagVariant; target: 'single' | 'all'; targetIdx?: number } | null;
 
 
 function getSelectedGagTooltip(gag: SelectedGag): GagTooltipContent | undefined {
   if (!gag) return;
+  const oneLiner = getOneLiner(gag);
+  if (oneLiner) return getOneLinerTooltip(oneLiner);
   const sos = gag.variant === 'sos' ? SOS_GAGS[gag.trackId]?.find(card => card.gagIndex === gag.gagIndex) : undefined;
   if (sos) {
     if (gag.trackId === 'toonsHit') return { name: sos.name, rounds: sos.rounds, description: '+75% gag accuracy' };
@@ -181,14 +175,25 @@ interface Cog {
   isRemoteDmg?: boolean;
   isRemoteHeal?: boolean;
   isTenure?: boolean;
+  /** Fired Up from the Foreman's Field Promotion: 50% Defense Down for the next round. */
+  isFiredUp?: boolean;
+  /** Field Promotion permanently replaces the Foreman's Defense Up. */
+  lostDefenseUp?: boolean;
+  /** Rounds left of Attentive from the Auditor's Investment. */
+  attentiveRounds?: number;
   lureDuration?: number;
   trapDamage?: number;
+  /** The gag that laid the Cog's Trap, for the step list. */
+  trapGag?: NonNullable<SelectedGag>;
+  /** Defense Down a placed Portable Hole applies when it is sprung. */
+  trapDefenseDown?: number;
   isV2?: boolean;
   isDead?: boolean;
   isOfficeSpawnedSupport?: boolean;
   hasTriggeredOfficeImmunity?: boolean;
   immunitySupportCount?: number;
-  pendingOfficeSupportLevel?: number;
+  /** The round the Clerk's Witness Protection runs out when she has no allies to lose. */
+  immunityEndsRound?: number;
   simMaxHp?: number;
   simRemainingHp?: number;
   remote?: {
@@ -201,125 +206,11 @@ interface Cog {
 }
 
 function withoutCogSimulationState(cog: Cog): Cog {
-  const { isDead: _isDead, simMaxHp: _simMaxHp, simRemainingHp: _simRemainingHp, ...editableCog } = cog;
+  const { isDead: _isDead, simMaxHp: _simMaxHp, simRemainingHp: _simRemainingHp, isFiredUp: _isFiredUp, lostDefenseUp: _lostDefenseUp, attentiveRounds: _attentiveRounds, trapGag: _trapGag, ...editableCog } = cog;
   return editableCog;
 }
 
-type CogAccuracyEntry = { trackId: string; accuracy: number; baseAccuracy: number; organicBonus: number; defense: number; stunBonus: number; trapPlacementBonus: number; lureBonus: number; rawAccuracy: number; specialRule?: string };
-type RoundCogAccuracy = { cogIndex: number; cogName: string; accuracy: number; entries: CogAccuracyEntry[] };
-
 function formatAccuracy(value: number) { return Number(value.toFixed(2)).toString(); }
-function applyAccuracySoftCap(rawAccuracy: number) {
-  return rawAccuracy <= MAX_TOON_ACCURACY ? Math.max(0, rawAccuracy) : Math.min(100, MAX_TOON_ACCURACY + (rawAccuracy - MAX_TOON_ACCURACY) * 0.04);
-}
-
-function getAccuracyLureType(gagIndex: number) { return gagIndex === 6 || gagIndex % 2 === 1 ? 'group' : 'single'; }
-function getAccuracyLureTier(gagIndex: number) { return Math.min(3, Math.floor(gagIndex / 2) + 1); }
-function getAccuracyMultiLureBonus(lures: NonNullable<SelectedGag>[], baseline: NonNullable<SelectedGag>) {
-  const baselineType = getAccuracyLureType(baseline.gagIndex);
-  const baselineTier = getAccuracyLureTier(baseline.gagIndex);
-  return lures.reduce((bonus, lure) => {
-    if (lure === baseline || getAccuracyLureType(lure.gagIndex) !== baselineType) return bonus;
-    const tierDifference = baselineTier - getAccuracyLureTier(lure.gagIndex);
-    return bonus + (tierDifference <= 0 ? 20 : tierDifference === 1 ? 15 : 10);
-  }, 0);
-}
-
-function calculateRoundAccuracyLegacy(roundGags: SelectedGag[], roundCogs: Cog[]) {
-  const perCog: RoundCogAccuracy[] = [];
-  const carriedTrapCount = roundCogs.filter((cog) => !cog.isDead && cog.isTrapped).length;
-  const groupTargetTracks = new Set(roundGags.filter((gag): gag is NonNullable<SelectedGag> => !!gag && gag.target === 'all').map((gag) => gag.trackId));
-  const mixedTrackSourceTargets = new Map<string, Set<number>>();
-  groupTargetTracks.forEach((trackId) => {
-    const targets = roundGags
-      .filter((gag): gag is NonNullable<SelectedGag> => !!gag && gag.trackId === trackId && gag.target === 'single' && typeof gag.targetIdx === 'number')
-      .map((gag) => gag.targetIdx!);
-    if (targets.length) mixedTrackSourceTargets.set(trackId, new Set(targets));
-  });
-  roundCogs.forEach((cog, cogIndex) => {
-    if (cog.isDead) return;
-    const targetedGags = roundGags.filter((gag): gag is NonNullable<SelectedGag> => !!gag && (gag.target === 'all' || gag.targetIdx === cogIndex));
-    if (!targetedGags.length) return;
-    const choice = COG_CHOICES.find((candidate) => candidate.id === cog.id);
-    const defense = SUPERVISOR_EVASION[cog.id] ?? COG_DEFENSE[Number(cog.id)] ?? COG_DEFENSE[20];
-    const entries: CogAccuracyEntry[] = [];
-    let stunBonus = 0;
-    let lured = !!cog.isLured;
-    for (const trackId of ['trap', 'lure', 'sound', 'throw', 'squirt', 'drop', 'special']) {
-      const trackGags = targetedGags.filter((gag) => gag.trackId === trackId);
-      if (!trackGags.length) continue;
-      const allTrackGags = roundGags.filter((gag): gag is NonNullable<SelectedGag> => !!gag && gag.trackId === trackId);
-      const singleTrackGags = allTrackGags.filter((gag) => gag.target === 'single');
-      const hasGroupGag = allTrackGags.some((gag) => gag.target === 'all');
-      const baselineCandidates = hasGroupGag && singleTrackGags.length ? singleTrackGags : trackGags;
-      const baseline = baselineCandidates.reduce((highest, gag) => gag.gagIndex > highest.gagIndex ? gag : highest);
-      const baseAccuracy = TRACK_BASE_ACCURACY[trackId]?.[baseline.gagIndex] ?? 100;
-      const organicBonus = trackId === 'lure' && baseline.variant === 'organic' ? 10 : 0;
-      const targetedTraps = roundGags.filter((gag): gag is NonNullable<SelectedGag> => !!gag && gag.trackId === 'trap' && (gag.target === 'all' || gag.targetIdx === cogIndex));
-      const allRoundTraps = roundGags.filter((gag): gag is NonNullable<SelectedGag> => !!gag && gag.trackId === 'trap');
-      const trapBonusCount = trackId === 'lure'
-        ? (hasGroupGag ? allRoundTraps.length + carriedTrapCount : targetedTraps.length + Number(cog.isTrapped))
-        : 0;
-      const trapPlacementBonus = trapBonusCount > 0 ? 10 + (hasGroupGag ? (trapBonusCount - 1) * 5 : 0) : 0;
-      const lureBonus = trackId === 'lure' ? getAccuracyMultiLureBonus(trackGags, baseline) : 0;
-      const rawAccuracy = Math.min(baseAccuracy + organicBonus, MAX_TOON_ACCURACY) + MAX_TRACK_EXP_BONUS - defense + (trackId === 'lure' ? trapPlacementBonus + lureBonus : stunBonus);
-      const hasSos = trackGags.some((gag) => gag.variant === 'sos');
-      let accuracy = applyAccuracySoftCap(rawAccuracy);
-      let specialRule: string | undefined;
-      if (trackId === 'drop' && lured) { accuracy = 0; specialRule = 'Drop always misses a lured Cog'; }
-      else if (trackId === 'trap' || trackId === 'special' || hasSos) { accuracy = 100; specialRule = trackId === 'trap' ? 'Trap placement always hits' : 'Special/SOS gag always hits'; }
-      else if (lured && trackId !== 'lure') { accuracy = 100; specialRule = 'Attacking a lured Cog always hits'; }
-      entries.push({ trackId, accuracy, baseAccuracy, organicBonus: specialRule ? 0 : organicBonus, defense: specialRule ? 0 : defense, stunBonus: specialRule || trackId === 'lure' ? 0 : stunBonus, trapPlacementBonus: specialRule ? 0 : trapPlacementBonus, lureBonus: specialRule ? 0 : lureBonus, rawAccuracy: specialRule ? accuracy : rawAccuracy, specialRule });
-      if (accuracy > 0 && trackId !== 'lure' && trackId !== 'special') stunBonus += trackId === 'trap' ? 50 : trackGags.length * 25;
-      if (trackId === 'lure' && accuracy > 0) {
-        if (cog.isTrapped) stunBonus += 50;
-        lured = !(cog.isTrapped || targetedTraps.length > 0);
-      }
-      if (trackId === 'trap' || trackId === 'sound' || trackId === 'throw' || trackId === 'squirt') lured = false;
-    }
-    perCog.push({ cogIndex, cogName: choice?.label ?? `Cog ${cogIndex + 1}`, accuracy: entries.reduce((chance, entry) => chance * entry.accuracy / 100, 1) * 100, entries });
-  });
-  mixedTrackSourceTargets.forEach((sourceTargets, trackId) => {
-    const sourceAccuracy = Math.min(...perCog
-      .filter((cog) => sourceTargets.has(cog.cogIndex))
-      .flatMap((cog) => cog.entries.filter((entry) => entry.trackId === trackId).map((entry) => entry.accuracy)));
-    if (!Number.isFinite(sourceAccuracy)) return;
-    perCog.forEach((cog) => {
-      const entry = cog.entries.find((candidate) => candidate.trackId === trackId);
-      if (entry && !sourceTargets.has(cog.cogIndex)) {
-        entry.accuracy = sourceAccuracy;
-        entry.rawAccuracy = sourceAccuracy;
-        entry.specialRule = 'Shared track uses the single-target gag’s accuracy and target state';
-      }
-      cog.accuracy = cog.entries.reduce((chance, candidate) => chance * candidate.accuracy / 100, 1) * 100;
-    });
-  });
-  const sharedTrackAccuracy = new Map<string, number>();
-  const factors: Array<{ label: string; accuracy: number }> = [];
-  let totalChance = 1;
-  perCog.forEach((cog) => cog.entries.forEach((entry) => {
-    if (groupTargetTracks.has(entry.trackId)) {
-      const sourceTargets = mixedTrackSourceTargets.get(entry.trackId);
-      if (sourceTargets) {
-        if (sourceTargets.has(cog.cogIndex)) {
-          totalChance *= entry.accuracy / 100;
-          factors.push({ label: `${cog.cogName} ${entry.trackId}`, accuracy: entry.accuracy });
-        }
-      } else {
-        sharedTrackAccuracy.set(entry.trackId, Math.min(sharedTrackAccuracy.get(entry.trackId) ?? 100, entry.accuracy));
-      }
-    }
-    else {
-      totalChance *= entry.accuracy / 100;
-      factors.push({ label: `${cog.cogName} ${entry.trackId}`, accuracy: entry.accuracy });
-    }
-  }));
-  sharedTrackAccuracy.forEach((accuracy, trackId) => {
-    totalChance *= accuracy / 100;
-    factors.push({ label: `${trackId} group`, accuracy });
-  });
-  return { total: perCog.length ? totalChance * 100 : 0, perCog, factors };
-}
 
 function calculateRoundAccuracy(roundGags: SelectedGag[], roundCogs: Cog[], toonsHit = false) {
   return calculateRoundAccuracyCore(
@@ -364,6 +255,230 @@ function getCogMaxHp(cog: Cog, allCogs: Cog[]): number {
   return baseHp;
 }
 
+/** The Auditor only promotes Cogs below this level, and never past it (client AI). */
+const PROMOTED_MAX_LEVEL = 18;
+
+/** The level a Promoted Cog becomes, or null when it can't be promoted. */
+function getPromotedCogId(cogId: string, auditorId: string): string | null {
+  const level = Number(cogId);
+  if (!Number.isInteger(level) || level < 1 || level >= PROMOTED_MAX_LEVEL) return null;
+  return String(Math.min(PROMOTED_MAX_LEVEL, level + getPromotedLevels(auditorId)));
+}
+
+const COG_ROUNDS = 9;
+const COG_SLOTS_PER_ROUND = 4;
+const COG_SUPERVISOR_MOVES_KEY = 'cog-calc-supervisor-moves';
+const COG_CLERK_SUMMONS_KEY = 'cog-calc-clerk-summons';
+
+/**
+ * A supervisor's special move in a round. It resolves after every Toon gag and
+ * Remote of that round, so its effect lands on the next round.
+ */
+type SupervisorMoveId = 'fieldPromotion' | 'promoted' | 'investment' | 'bookSmart' | 'swingOil' | 'overwork';
+type SupervisorMove = { id: SupervisorMoveId; targetIdx: number };
+type SupervisorMoveChoice = SupervisorMove | null;
+
+/**
+ * The Clerk's summons in a round: the level summoned into each Cog slot (0-3),
+ * 0 for none. null is automatic: every open slot the round she drops to half health.
+ * Summoning isn't her attack, so it can share a round with Book Smart.
+ */
+type SummonChoice = number[] | null;
+const MAX_CLERK_SUMMONS = 3;
+
+const isFactoryForeman = (cogId: string) => cogId === 'factory_scrap' || cogId === 'factory_steel';
+const isMintAuditorId = (cogId: string) => cogId === 'mint_coin' || cogId === 'mint_bullion';
+const isOfficeClerkId = (cogId: string) => cogId === 'office_junior' || cogId === 'office_senior';
+/** The harder facility of each HQ: Steel Factory, Bullion Mint, Senior Wing, Final Fringe. */
+const isHardSupervisor = (cogId: string) => ['factory_steel', 'mint_bullion', 'office_senior', 'golf_fringe'].includes(cogId);
+const byDifficulty = (easy: number, hard: number) => (supervisorId: string) => isHardSupervisor(supervisorId) ? hard : easy;
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** Field Promotion (Fired Up): the target loses Defense Up for good and takes 50% Defense Down for one round. */
+const FIELD_PROMOTION_DEFENSE_DOWN = 0.5;
+
+const getPromotedLevels = byDifficulty(1, 2);
+/** Virtual Skelecog levels the Clerk summons from (picked at random in game). */
+const getSummonLevels = (clerkId: string) => isHardSupervisor(clerkId) ? [9, 10, 11] : [7, 8, 9];
+const getDefaultSummonLevel = (clerkId: string) => getSummonLevels(clerkId)[1];
+
+/**
+ * The Club President's reinforcements, called once as Presidential Protection
+ * starts (client AI): two 2.0s and a regular Cog a level higher. The game
+ * shuffles their order; here they arrive in this order.
+ */
+const getPresidentReinforcements = (presidentId: string) =>
+  (isHardSupervisor(presidentId) ? [12, 12, 13] : [11, 11, 12]).map((level, idx) => ({ level, isV2: idx < 2 }));
+
+/**
+ * Each move's effects by the supervisor using it. Damage Up only changes Cog
+ * attacks, so it's left out (and with it the President's Driving Range).
+ */
+const SUPERVISOR_MOVES: Record<SupervisorMoveId, {
+  name: string;
+  supervisorName: string;
+  isUser: (cogId: string) => boolean;
+  unlures?: boolean;
+  heal?: (supervisorId: string) => number;
+  attentiveRounds?: (supervisorId: string) => number;
+  /** The Club President stays in battle at 0 health (Presidential Protection). */
+  usableAtZeroHp?: boolean;
+  onlyAtZeroHp?: boolean;
+  /** What the move does besides healing and Attentive. */
+  effect?: (supervisorId: string) => string;
+}> = {
+  fieldPromotion: {
+    name: 'Field Promotion',
+    supervisorName: 'Foreman',
+    isUser: isFactoryForeman,
+    unlures: true,
+    effect: () => 'Replaces Defense Up with Defense Down 50% next round',
+  },
+  promoted: {
+    name: 'Promoted',
+    supervisorName: 'Auditor',
+    isUser: isMintAuditorId,
+    unlures: true,
+    effect: (id) => `+${plural(getPromotedLevels(id), 'level')}`,
+  },
+  investment: {
+    name: 'Investment',
+    supervisorName: 'Auditor',
+    isUser: isMintAuditorId,
+    unlures: true,
+    heal: byDifficulty(25, 50),
+    attentiveRounds: byDifficulty(2, 3),
+  },
+  bookSmart: {
+    name: 'Book Smart',
+    supervisorName: 'Clerk',
+    isUser: isOfficeClerkId,
+    unlures: true,
+    heal: byDifficulty(30, 50),
+    attentiveRounds: byDifficulty(1, 2),
+  },
+  swingOil: {
+    name: 'Swing Oil',
+    supervisorName: 'President',
+    isUser: isClubPresident,
+    unlures: true,
+    heal: byDifficulty(25, 50),
+    usableAtZeroHp: true,
+    onlyAtZeroHp: true,
+  },
+  overwork: {
+    name: 'Overwork',
+    supervisorName: 'President',
+    isUser: isClubPresident,
+    unlures: true,
+    attentiveRounds: byDifficulty(1, 2),
+    usableAtZeroHp: true,
+  },
+};
+// Order matters: a move's index is part of the saved code.
+const SUPERVISOR_MOVE_IDS = Object.keys(SUPERVISOR_MOVES) as SupervisorMoveId[];
+
+/** A Cog's name in the step list. */
+function getStepCogLabel(cogId: string, isV2: boolean) {
+  const choice = COG_CHOICES.find(c => c.id === cogId);
+  if (!choice) return 'Cog';
+  return choice.type === 'normal' ? `Level ${choice.id}${isV2 ? ' 2.0' : ''}` : choice.label;
+}
+
+/** One line on what a move does, for the move picker. */
+function describeSupervisorMove(id: SupervisorMoveId, supervisorId: string) {
+  const move = SUPERVISOR_MOVES[id];
+  const heal = move.heal?.(supervisorId);
+  const attentiveRounds = move.attentiveRounds?.(supervisorId);
+  const parts = [
+    move.effect?.(supervisorId),
+    heal && `Heals ${heal}`,
+    attentiveRounds && `Attentive for ${plural(attentiveRounds, 'round')}`,
+  ].filter(Boolean);
+  const notes = [
+    move.onlyAtZeroHp && 'Only at 0 health.',
+    move.unlures && 'Unlures the target.',
+  ].filter(Boolean);
+  return [`${parts.join(', ')}.`, ...notes].join(' ');
+}
+
+/** Cog cards are 5rem wide with 0.5rem gaps, plus the menu's padding and border. */
+const getSupervisorMenuWidth = (cogCount: number) => Math.max(320, cogCount * 80 + (cogCount - 1) * 8 + 26);
+const SUPERVISOR_MENU_HEIGHT = 420;
+const PRESET_LOCKED_TIP: GagTooltipContent = { name: 'Facility lineup', description: 'Clear the facility to edit Cogs' };
+
+/** A tooltip from "Name: details" text. */
+function tipFromText(text: string): GagTooltipContent {
+  const split = text.indexOf(': ');
+  return split < 0 ? { name: text } : { name: text.slice(0, split), description: text.slice(split + 2) };
+}
+
+function getDefaultSupervisorMoves(): SupervisorMoveChoice[] {
+  return Array.from({ length: COG_ROUNDS }, () => null);
+}
+
+/**
+ * One base-36 character per round: 0 = no move, otherwise
+ * move index * 4 + target + 1 (ToonCalc's share links use the same code).
+ */
+function encodeSupervisorMoves(moves: SupervisorMoveChoice[]) {
+  const code = moves.map(move => move
+    ? (SUPERVISOR_MOVE_IDS.indexOf(move.id) * COG_SLOTS_PER_ROUND + move.targetIdx + 1).toString(36)
+    : '0').join('');
+  return /[^0]/.test(code) ? code.replace(/0+$/, '') : '';
+}
+
+function decodeSupervisorMoves(code: string | null | undefined): SupervisorMoveChoice[] {
+  return getDefaultSupervisorMoves().map((_, round) => {
+    const value = Number.parseInt(code?.[round] ?? '', 36) - 1;
+    const id = SUPERVISOR_MOVE_IDS[Math.floor(value / COG_SLOTS_PER_ROUND)];
+    return value >= 0 && id ? { id, targetIdx: value % COG_SLOTS_PER_ROUND } : null;
+  });
+}
+
+function getDefaultSummons(): SummonChoice[] {
+  return Array.from({ length: COG_ROUNDS }, () => null);
+}
+
+/** Per round: x = automatic, or one base-36 level per Cog slot (0 = none). */
+const AUTO_SUMMON_CODE = 'x';
+
+function encodeSummons(summons: SummonChoice[]) {
+  const code = summons.map(choice => choice
+    ? choice.map(level => level > 0 ? level.toString(36) : '0').join('')
+    : AUTO_SUMMON_CODE).join('');
+  return code.replace(new RegExp(`${AUTO_SUMMON_CODE}+$`), '');
+}
+
+function decodeSummons(code: string | null | undefined): SummonChoice[] {
+  const summons = getDefaultSummons();
+  let index = 0;
+  for (let round = 0; round < COG_ROUNDS && code && index < code.length; round++) {
+    if (code[index] === AUTO_SUMMON_CODE) { index++; continue; }
+    const levels = code.slice(index, index + COG_SLOTS_PER_ROUND);
+    if (levels.length < COG_SLOTS_PER_ROUND) break;
+    summons[round] = [...levels].map(char => Number.parseInt(char, 36) || 0);
+    index += COG_SLOTS_PER_ROUND;
+  }
+  return summons;
+}
+
+function readStoredSummons() {
+  try {
+    return decodeSummons(localStorage.getItem(COG_CLERK_SUMMONS_KEY));
+  } catch {
+    return getDefaultSummons();
+  }
+}
+
+function readStoredSupervisorMoves() {
+  try {
+    return decodeSupervisorMoves(localStorage.getItem(COG_SUPERVISOR_MOVES_KEY));
+  } catch {
+    return getDefaultSupervisorMoves();
+  }
+}
+
 // ─── Components ───────────────────────────────────────────────────────────────
 
 const TargetPopup = ({ trackId, gagIndex, variant, cogs, activePreset, cogDamages, getHealthColor, activePopup, setActivePopup, onSelectGag, currentRoundGags }: any) => {
@@ -373,6 +488,7 @@ const TargetPopup = ({ trackId, gagIndex, variant, cogs, activePreset, cogDamage
   const popupRef = useRef<HTMLDivElement>(null);
   const [popupStyle, setPopupStyle] = useState<React.CSSProperties>({ left: '50%', transform: 'translateX(-50%)', visibility: 'hidden' });
   const [arrowStyle, setArrowStyle] = useState<React.CSSProperties>({ left: '50%', transform: 'translateX(-50%)' });
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     if (isOpen && popupRef.current) {
@@ -402,6 +518,18 @@ const TargetPopup = ({ trackId, gagIndex, variant, cogs, activePreset, cogDamage
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  // Splash one-liners (Croissant, Giant Flower, Elephant-in-a-Safe) also hit
+  // other Cogs, so hovering a target lights those up too: like the hovered Cog
+  // when they take the same damage (Croissant), dashed when they take less.
+  const isCogDead = (cogIdx: number) => !!cogs[cogIdx]?.isDead;
+  const gagRef = { trackId, gagIndex, variant };
+  const pickTarget = (cogIdx: number) => getPickedTarget(gagRef, cogIdx, cogs.length, isCogDead);
+  const splashGag = { ...gagRef, target: 'single' as const, targetIdx: pickTarget(hoveredIdx ?? 0) };
+  const splashDamage = getOneLiner(splashGag)?.damage ?? 0;
+  const splashHits = hoveredIdx !== null && hasOneLinerSplash(splashGag)
+    ? getGagHits(splashGag, cogs.length, splashDamage, isCogDead).filter((hit) => hit.cogIdx !== hoveredIdx)
+    : [];
 
   return <span ref={anchorRef}>{createPortal(
     <div ref={popupRef} style={popupStyle} className="fixed w-max bg-[#0c3622] p-2 rounded-2xl border border-white/10 shadow-2xl z-[2147483647] animate-in fade-in slide-in-from-bottom-2">
@@ -439,16 +567,20 @@ const TargetPopup = ({ trackId, gagIndex, variant, cogs, activePreset, cogDamage
           if (trackId === 'lure' && !isPinkSlip && !isRemote && cog.isLured && !cog.isDead) isDisabled = true;
           const isRailroadTargeting = trackId === 'trap' && gagIndex === 6;
           if (trackId === 'trap' && !isPinkSlip && !isRailroadTargeting && (cog.isTrapped || cog.isLured) && !cog.isDead) isDisabled = true;
-              const spawnedSupportStyle = cog.isOfficeSpawnedSupport ? { filter: 'sepia(1) saturate(5.5) hue-rotate(-45deg) brightness(0.92)' } : undefined;
+          const splashHit = isDisabled ? undefined : splashHits.find((hit) => hit.cogIdx === cogIdx);
+          const isFullHit = !!splashHit && splashHit.damage >= splashDamage;
+          const spawnedSupportStyle = cog.isOfficeSpawnedSupport ? { filter: 'sepia(1) saturate(5.5) hue-rotate(-45deg) brightness(0.92)' } : undefined;
 
           return (
+            <HoverTip key={cogIdx} content={cog.isDead && isClubPresident(cog.id) ? { name: 'Off Limits' } : null}>
             <button
-              key={cogIdx}
               disabled={isDisabled}
-              onClick={(e) => { e.stopPropagation(); onSelectGag(trackId, gagIndex, variant, cogIdx); setActivePopup(null); }}
-              className={`group/target relative flex flex-col items-center justify-between p-2 w-20 h-24 rounded-xl border border-white/10 transition-all overflow-hidden ${isDisabled ? 'opacity-20 cursor-not-allowed grayscale bg-black/80' : 'bg-black/40 hover:bg-emerald-500/20 hover:border-emerald-500 cursor-pointer'}`}
+              onClick={(e) => { e.stopPropagation(); onSelectGag(trackId, gagIndex, variant, pickTarget(cogIdx)); setActivePopup(null); }}
+              onMouseEnter={() => setHoveredIdx(isDisabled ? null : cogIdx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              className={`group/target relative flex flex-col items-center justify-between p-2 w-20 h-24 rounded-xl border transition-all overflow-hidden ${isDisabled ? 'border-white/10 opacity-20 cursor-not-allowed grayscale bg-black/80' : splashHit ? `bg-emerald-500/20 border-emerald-500 cursor-pointer ${isFullHit ? '' : 'border-dashed'}` : 'border-white/10 bg-black/40 hover:bg-emerald-500/20 hover:border-emerald-500 cursor-pointer'}`}
             >
-              {cogImage && <img src={cogImage as string} alt={labelStr} className="absolute inset-0 w-full h-full object-cover opacity-70 group-hover/target:opacity-80 group-hover/target:scale-110 transition-all duration-500" style={spawnedSupportStyle} />}
+              {cogImage && <img src={cogImage as string} alt={labelStr} className={`absolute inset-0 w-full h-full object-cover transition-all duration-500 ${splashHit ? `opacity-80 ${isFullHit ? 'scale-110' : 'scale-105'}` : 'opacity-70'} group-hover/target:opacity-80 group-hover/target:scale-110`} style={spawnedSupportStyle} />}
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent pointer-events-none" />
               <div className="relative z-10 flex flex-col items-center">
                 <span className="text-[11px] font-black text-white/90 truncate max-w-full drop-shadow-md">{labelStr}</span>
@@ -459,6 +591,7 @@ const TargetPopup = ({ trackId, gagIndex, variant, cogs, activePreset, cogDamage
                 </div>
               </div>
             </button>
+            </HoverTip>
           );
         })}
       </div>
@@ -569,7 +702,10 @@ const RemoteStarsPopup = ({ gagIndex, activePopup, setActivePopup }: any) => {
 
 function GagTrackRow({ track, mode, onSelectGag, cogs, activePreset, cogDamages, getHealthColor, activePopup, setActivePopup, currentRoundGags, isOrganic = false, fillWidth = false, hideDivider = false }: any) {
   const isBase = mode === 'base';
-  const items = isBase ? track.gags : (SOS_GAGS[track.id] || []).filter((s: any) => [3, 4, 5].includes(s.gagIndex));
+  const isOneLiner = mode === 'oneliner';
+  const items = isBase ? track.gags
+    : isOneLiner ? (ONE_LINERS[track.id] ? [ONE_LINERS[track.id]] : [])
+      : (SOS_GAGS[track.id] || []).filter((s: any) => [3, 4, 5].includes(s.gagIndex));
 
   const getBaseTitle = (gag: any, idx: number) => {
     if (track.id === 'lure') return `${gag.name} (${LURE_DURATIONS[idx]} rounds)`;
@@ -592,7 +728,7 @@ function GagTrackRow({ track, mode, onSelectGag, cogs, activePreset, cogDamages,
     e.stopPropagation();
     const effectiveVariant: GagVariant = (isBase && isOrganic && variant === 'base') ? 'organic' : variant;
 
-    const isAllTarget = track.id === 'sound' || (['trap', 'lure', 'drop', 'throw', 'squirt'].includes(track.id) && idx === 6) || (track.id === 'lure' && [1, 3, 5].includes(idx)) || (!isBase && [3, 4, 5].includes(idx));
+    const isAllTarget = isOneLiner ? ONE_LINERS[track.id]?.targeting === 'all' : track.id === 'sound' || (['trap', 'lure', 'drop', 'throw', 'squirt'].includes(track.id) && idx === 6) || (track.id === 'lure' && [1, 3, 5].includes(idx)) || (!isBase && [3, 4, 5].includes(idx));
 
     let livingCount = 0;
     let livingTargetIdx = -1;
@@ -615,11 +751,12 @@ function GagTrackRow({ track, mode, onSelectGag, cogs, activePreset, cogDamages,
       className={fillWidth ? 'gag-track-fill gap-0.5' : 'gag-track-row flex gap-0.5 sm:gap-1 h-16 items-center'}
       style={fillWidth ? { gridTemplateColumns: `repeat(${items.length}, 1fr)` } : undefined}
     >
-      {!fillWidth && !hideDivider && mode === 'sos' && items.length > 0 && <div className="hidden sm:block w-px h-8 bg-white/10 mx-1" />}
+      {!fillWidth && !hideDivider && mode !== 'base' && items.length > 0 && <div className="hidden sm:block w-px h-8 bg-white/10 mx-1" />}
       {items.map((gag: any, idx: number) => {
-        const itemIdx = isBase ? idx : gag.gagIndex;
-        const variant: GagVariant = isBase ? 'base' : 'sos';
-        const titleText = isBase ? (isOrganic ? getOrganicTitle(gag, idx) : getBaseTitle(gag, idx)) : getSosTitle(gag);
+        const itemIdx = isBase ? idx : isOneLiner ? ONE_LINER_GAG_INDEX : gag.gagIndex;
+        const variant: GagVariant = isBase ? 'base' : isOneLiner ? 'oneliner' : 'sos';
+        const titleText = isBase ? (isOrganic ? getOrganicTitle(gag, idx) : getBaseTitle(gag, idx))
+          : isOneLiner ? `${gag.name} (${track.id === 'lure' ? `${gag.rounds} round` : gag.damage})` : getSosTitle(gag);
         const organicTitle = isBase ? getOrganicTitle(gag, idx) : undefined;
 
         let gagDisabled = false;
@@ -628,14 +765,14 @@ function GagTrackRow({ track, mode, onSelectGag, cogs, activePreset, cogDamages,
         return (
           <GagButton
             key={itemIdx}
-            imageSrc={isBase ? `https://toonhq.org/static/assets/gags/${gag.image}` : gag.image}
+            imageSrc={isBase || isOneLiner ? staticUrl(`/external/static/assets/gags/${gag.image}`) : gag.image}
             imageAlt={gag.name}
-            imageScale={isBase ? 1 : 1.15}
-            stars={isBase ? undefined : gag.stars ?? gag.gagIndex}
+            imageScale={isBase ? 1 : isOneLiner ? gag.imageScale ?? 1 : 1.15}
+            stars={isBase || isOneLiner ? undefined : gag.stars ?? gag.gagIndex}
             color={track.color}
             title={titleText}
             organicTitle={organicTitle}
-            tooltipContent={track.id === 'toonsHit'
+            tooltipContent={isOneLiner ? getOneLinerTooltip(gag) : track.id === 'toonsHit'
               ? { name: gag.name, rounds: gag.rounds, description: '+75% gag accuracy' }
               : { name: `${isBase && isOrganic ? 'Organic ' : ''}${gag.name}`,
                   damage: track.id === 'lure' ? undefined : isBase ? (isOrganic ? gag.organic ?? gag.base : gag.base) : gag.damage,
@@ -715,21 +852,62 @@ function SpecialGagColumn({ mode, onSelectGag, cogs, activePreset, cogDamages, g
   );
 }
 
-const DAMAGE_BONUS_KINDS = [
-  { id: 'same', label: 'Same-gag', color: '#fde047' },
-  { id: 'defense', label: 'Defense Down', color: '#ea580c' },
-  { id: 'knockback', label: 'Knockback', color: '#fb923c' },
-  { id: 'bull', label: 'Bull Market', color: '#fbbf24' },
-] as const;
-
-function getDamageBonusKind(label: string) {
-  if (label.startsWith('Same-gag')) return DAMAGE_BONUS_KINDS[0];
-  if (label.startsWith('Knockback')) return DAMAGE_BONUS_KINDS[2];
-  if (label.startsWith('Bull Market')) return DAMAGE_BONUS_KINDS[3];
-  return DAMAGE_BONUS_KINDS[1];
-}
-
 type DamageLogEntry = { source: string; label: string; amount: number; isBonus: boolean };
+
+/** One Cog as it stands after a step of the round simulation. */
+export type SimStepCog = {
+  /** The Cog in the slot at this step: summons and promotions change it. */
+  cogId: string;
+  isV2: boolean;
+  isSummoned: boolean;
+  maxHp: number;
+  remainingHp: number;
+  isDead: boolean;
+  isLured: boolean;
+  isTrapped: boolean;
+  /** Defense Down later gags get on this Cog: status, Bull Market and one-liners. */
+  defenseDown: number;
+  /** Whether this step's gags touch the Cog. */
+  isHit: boolean;
+  /** Damage that landed on the Cog in this step. */
+  landed: number;
+  /** Track bonuses that landed with it. */
+  bonuses: DamageLogEntry[];
+  /** Health a supervisor move restored. */
+  healed?: number;
+  isImmune: boolean;
+  isAttentive: boolean;
+  hasRemote: boolean;
+  /** What happened to the Cog in this step that damage alone doesn't show. */
+  events: CogStepEvent[];
+  /** The gag that laid the sprung Trap, when the simulation placed it. */
+  trapGag?: NonNullable<SelectedGag>;
+};
+
+export type CogStepEvent =
+  | 'trapSprung' | 'trapCancelled' | 'trapNotSet' | 'lureNoEffect' | 'miss' | 'instaKill' | 'immune'
+  | 'remoteExpired' | 'remoteWoke' | 'immunityStart' | 'immunityEnd' | 'firedUpEnd' | 'attentiveEnd';
+
+/** A supervisor's move or summons, for the step list. */
+export type SimStepAction = { cogId: string; name: string; detail: string; blocked?: boolean };
+
+/**
+ * The round start, each group of gags in game order, Remotes, the supervisor's
+ * move, then the end of the round. Gags whose damage lands together (see
+ * getCogTrackRuns) share a step.
+ */
+export type SimStep = {
+  kind: 'start' | 'gag' | 'remote' | 'supervisor' | 'end';
+  /** The supervisor step's move and summons. */
+  actions?: SimStepAction[];
+  /** Bull Market's Defense Down this round, and (on the end step) next round. */
+  bullMarket: number;
+  bullMarketNext?: number;
+  /** The gags acting in this step, with the Toon slot (0-3) that used each. */
+  gags: Array<{ gag: NonNullable<SelectedGag>; slot: number }>;
+  damageUp: number;
+  cogs: SimStepCog[];
+};
 
 function addDamageLog(log: DamageLogEntry[], entry: DamageLogEntry) {
   if (entry.amount <= 0) return;
@@ -796,6 +974,10 @@ function CogCalculatorContent() {
     ];
   });
 
+  const [supervisorMoves, setSupervisorMoves] = useState<SupervisorMoveChoice[]>(readStoredSupervisorMoves);
+  const [clerkSummons, setClerkSummons] = useState<SummonChoice[]>(readStoredSummons);
+  /** Round whose supervisor move menu is open, and where it opens. */
+  const [supervisorMenuRound, setSupervisorMenuRound] = useState<{ round: number; moveId: SupervisorMoveId | 'summon'; left: number; top: number; placement: 'above' | 'below'; arrowLeft: number } | null>(null);
   const [activeRound, setActiveRound] = useState<number>(0);
   const [activeGagSlot, setActiveGagSlot] = useState<number>(0);
   const [activePopup, setActivePopup] = useState<{ trackId: string; gagIndex: number; variant: GagVariant, subType?: string } | null>(null);
@@ -806,6 +988,16 @@ function CogCalculatorContent() {
   const [roundAccuracyTooltipPosition, setRoundAccuracyTooltipPosition] = useState<{ left: number; top: number } | null>(null);
   const roundAccuracyTooltipRef = useRef<HTMLDivElement>(null);
   const [roundDamageTooltip, setRoundDamageTooltip] = useState<{ round: number; left: number; top: number; placement: 'above' | 'below'; maxHeight: number } | null>(null);
+  /** Round shown in the step-by-step view, if open. */
+  const [stepperRound, setStepperRound] = useState<number | null>(null);
+  const [oneLinerOverrides, setOneLinerOverrides] = useState<OneLinerOverrides>(readStoredOneLinerOverrides);
+  const [oneLinerOrderLevel, setOneLinerOrderLevelState] = useState(readStoredOneLinerOrderLevel);
+  const [lureBoostsTrap, setLureBoostsTrapState] = useState(readStoredLureBoostsTrap);
+  const [oneLinerSettingsOpen, setOneLinerSettingsOpen] = useState(false);
+  // A calculation that already uses one-liners opens with them shown.
+  const [oneLinersShown, setOneLinersShown] = useState(() => readStoredOneLinersShown() || selectedGagsByRound.some((round) => round.some(isOneLiner)));
+  /** Bumped on each reveal so the pop-in animation replays; 0 = no animation. */
+  const [oneLinerRevealKey, setOneLinerRevealKey] = useState(0);
 
   useLayoutEffect(() => {
     const tooltip = roundAccuracyTooltipRef.current;
@@ -841,6 +1033,18 @@ function CogCalculatorContent() {
     else localStorage.removeItem('cog-calc-preset');
   }, [activePreset]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(COG_SUPERVISOR_MOVES_KEY, encodeSupervisorMoves(supervisorMoves));
+    } catch { /* storage unavailable */ }
+  }, [supervisorMoves]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COG_CLERK_SUMMONS_KEY, encodeSummons(clerkSummons));
+    } catch { /* storage unavailable */ }
+  }, [clerkSummons]);
+
   const gagTracks = useMemo(() => {
     return (gagsConfig as GagTrack[]).filter(t => t.id !== 'toonup');
   }, []);
@@ -849,7 +1053,8 @@ function CogCalculatorContent() {
     const sosData = variant === 'sos' ? (SOS_GAGS[trackId] || []).find(s => s.gagIndex === gagIndex) : null;
     const isSosInstaKill = sosData?.isInstaKill;
     const isRemote = sosData?.isRemote;
-    const isAllTarget = trackId === 'sound' || (variant === 'sos' && !isSosInstaKill && !isRemote) || (['trap', 'lure', 'drop', 'throw', 'squirt'].includes(trackId) && gagIndex === 6) || (trackId === 'lure' && [1, 3, 5].includes(gagIndex));
+    const oneLiner = getOneLiner({ trackId, gagIndex, variant });
+    const isAllTarget = oneLiner ? oneLiner.targeting === 'all' : trackId === 'sound' || (variant === 'sos' && !isSosInstaKill && !isRemote) || (['trap', 'lure', 'drop', 'throw', 'squirt'].includes(trackId) && gagIndex === 6) || (trackId === 'lure' && [1, 3, 5].includes(gagIndex));
 
     setSelectedGagsByRound(prev => {
       const next = [...prev.map(r => [...r])];
@@ -891,6 +1096,9 @@ function CogCalculatorContent() {
       return sos?.damage ?? 0;
     }
 
+    const oneLiner = getOneLiner(gag);
+    if (oneLiner) return oneLiner.damage;
+
     const gagData = track.gags[gag.gagIndex];
     if (!gagData) return 0;
 
@@ -914,6 +1122,9 @@ function CogCalculatorContent() {
     });
 
     let cumulativeDamages = currentCogs.map(() => 0);
+    let clerkSummonsUsed = 0;
+    let presidentHasSummoned = false;
+    let presidentQueue: Array<{ level: number; isV2: boolean }> = [];
     const results = [];
 
     for (let r = 0; r < 9; r++) {
@@ -933,7 +1144,7 @@ function CogCalculatorContent() {
         return Math.max(0, totalHp - state.totalEffectiveDamage);
       };
 
-      const getOfficeClerkIndex = () => currentCogs.findIndex(c => c.id === 'office_junior' || c.id === 'office_senior');
+      const getOfficeClerkIndex = () => currentCogs.findIndex(c => isOfficeClerkId(c.id));
       const countAliveOfficeSupports = (clerkIdx: number) =>
         currentCogs.reduce((count, _, idx) => count + (idx !== clerkIdx && cogStates[idx]?.layer > 0 ? 1 : 0), 0);
 
@@ -946,27 +1157,26 @@ function CogCalculatorContent() {
         if (clerkState.layer === 0) {
           clerk.isImmunity = false;
           clerk.hasTriggeredOfficeImmunity = false;
+          clerk.immunityEndsRound = undefined;
           clerk.immunitySupportCount = undefined;
-          clerk.pendingOfficeSupportLevel = undefined;
           return;
         }
 
         const aliveSupports = countAliveOfficeSupports(clerkIdx);
-
         if (clerk.isImmunity && (clerk.immunitySupportCount ?? 0) > aliveSupports) {
           clerk.isImmunity = false;
           clerk.immunitySupportCount = undefined;
-          clerk.pendingOfficeSupportLevel = undefined;
         }
       };
 
+      /** True when the Clerk's Witness Protection starts this round. */
       const activateOfficeClerkImmunity = () => {
         const clerkIdx = getOfficeClerkIndex();
-        if (clerkIdx === -1) return;
+        if (clerkIdx === -1) return false;
 
         const clerk = currentCogs[clerkIdx];
         const clerkState = cogStates[clerkIdx];
-        if (clerkState.layer === 0 || clerk.isImmunity || clerk.hasTriggeredOfficeImmunity) return;
+        if (clerkState.layer === 0 || clerk.isImmunity || clerk.hasTriggeredOfficeImmunity) return false;
 
         const totalHp = clerkState.maxHp * (clerk.isV2 ? 2 : 1);
         const remainingHp = getRemainingHp(clerkIdx);
@@ -974,42 +1184,39 @@ function CogCalculatorContent() {
           clerk.isImmunity = true;
           clerk.hasTriggeredOfficeImmunity = true;
           clerk.immunitySupportCount = countAliveOfficeSupports(clerkIdx);
-          clerk.pendingOfficeSupportLevel = clerk.id === 'office_junior' ? 8 : 10;
+          return true;
         }
+        return false;
       };
 
-      const spawnPendingOfficeSupport = () => {
-        const clerkIdx = getOfficeClerkIndex();
-        if (clerkIdx === -1) return;
-
-        const clerk = currentCogs[clerkIdx];
-        if (!clerk.isImmunity || !clerk.pendingOfficeSupportLevel) return;
-        if (currentCogs.length >= 4) {
-          clerk.pendingOfficeSupportLevel = undefined;
-          clerk.immunitySupportCount = countAliveOfficeSupports(clerkIdx);
-          return;
-        }
-
-        const spawnedCog: Cog = {
-          id: String(clerk.pendingOfficeSupportLevel),
-          isTrapped: false,
-          isLured: false,
-          isV2: false,
-          isOfficeSpawnedSupport: true,
-        };
-        currentCogs.push(spawnedCog);
-        cogStates.push({
+      /**
+       * A summoned Cog joins in `slot`: a defeated Cog's place, or the next
+       * place past the end of the lineup. Returns the slot it took.
+       */
+      const placeCogInSlot = (slot: number, spawnedCog: Cog) => {
+        const state = {
           maxHp: getCogMaxHp(spawnedCog, currentCogs),
-          layer: 1,
+          layer: spawnedCog.isV2 ? 2 : 1,
           damageOnCurrentLayer: 0,
           totalEffectiveDamage: 0,
-        });
-        cumulativeDamages.push(0);
-        // Keep this round's per-cog arrays the same length as currentCogs.
-        cogDamagesThisRound.push(0);
-        damageLog.push([]);
-        clerk.pendingOfficeSupportLevel = undefined;
-        clerk.immunitySupportCount = countAliveOfficeSupports(clerkIdx);
+        };
+        if (slot < currentCogs.length) {
+          currentCogs[slot] = spawnedCog;
+          cogStates[slot] = state;
+          // The defeated Cog's damage this round still shows in the round's
+          // breakdown, but the new Cog starts the next round unhurt.
+          cumulativeDamages[slot] = -(cogDamagesThisRound[slot] ?? 0);
+          trapDamageOnCog[slot] = 0;
+        } else {
+          currentCogs.push(spawnedCog);
+          cogStates.push(state);
+          cumulativeDamages.push(0);
+          // Keep this round's per-cog arrays the same length as currentCogs.
+          cogDamagesThisRound.push(0);
+          damageLog.push([]);
+          trapDamageOnCog.push(0);
+        }
+        return Math.min(slot, currentCogs.length - 1);
       };
 
       const finalizeOfficeClerkImmunity = () => {
@@ -1020,19 +1227,18 @@ function CogCalculatorContent() {
           if (clerkState.layer === 0) {
             clerk.isImmunity = false;
             clerk.hasTriggeredOfficeImmunity = false;
+            clerk.immunityEndsRound = undefined;
             clerk.immunitySupportCount = undefined;
-            clerk.pendingOfficeSupportLevel = undefined;
           } else {
             const aliveSupports = countAliveOfficeSupports(clerkIdx);
-            if (clerk.isImmunity && officeClerkSupportsAtRoundStart > aliveSupports) {
+            if (clerk.isImmunity && (officeClerkSupportsAtRoundStart > aliveSupports || clerk.immunityEndsRound === r)) {
               clerk.isImmunity = false;
               clerk.immunitySupportCount = undefined;
-              clerk.pendingOfficeSupportLevel = undefined;
+              clerk.immunityEndsRound = undefined;
             }
           }
         }
-        activateOfficeClerkImmunity();
-        spawnPendingOfficeSupport();
+        return activateOfficeClerkImmunity();
       };
 
       syncExistingOfficeClerkImmunity();
@@ -1040,19 +1246,18 @@ function CogCalculatorContent() {
       const officeClerkHadImmunityAtRoundStart = officeClerkIdxAtRoundStart !== -1 && !!currentCogs[officeClerkIdxAtRoundStart].isImmunity;
       const officeClerkSupportsAtRoundStart = officeClerkIdxAtRoundStart !== -1 ? countAliveOfficeSupports(officeClerkIdxAtRoundStart) : 0;
 
-      const hasForeman = currentCogs.some(c => c.id === 'factory_scrap' || c.id === 'factory_steel');
-      // Bullion's Defense Down only exists while the Bullion Auditor is alive.
-      // The Auditor can be defeated during the previous round, so check its
-      // simulation state rather than only checking whether it remains in the
-      // lineup array.
-      // Bull Market is driven by the living Auditor in the lineup, independent
-      // of the selected preset. Coin grants 25%; Bullion grants 50%.
-      const isMintAuditor = (cog: Cog) => cog.id === 'mint_coin' || cog.id === 'mint_bullion';
-      const activeMintAuditor = currentCogs.find((c, i) => isMintAuditor(c) && cogStates[i].layer > 0);
-      const deadNonAuditorsAtStart = currentCogs.filter((c, i) => !isMintAuditor(c) && cogStates[i].layer === 0).length;
-      const bullMarketMultiplier = activeMintAuditor && (deadNonAuditorsAtStart % 2 !== 0)
-        ? activeMintAuditor.id === 'mint_bullion' ? 0.5 : 0.25
-        : 0;
+      const hasForeman = currentCogs.some(c => isFactoryForeman(c.id));
+      // Bull Market belongs to the Auditor mechanic, not the Bullion preset.
+      // Use whichever Auditor is actually present and alive so custom lineups
+      // and both Mint difficulties behave consistently.
+      const isMintAuditor = (cog: Cog) => isMintAuditorId(cog.id);
+      const getBullMarket = () => {
+        const activeMintAuditor = currentCogs.find((c, i) => isMintAuditor(c) && cogStates[i].layer > 0);
+        const deadNonAuditors = currentCogs.filter((c, i) => !isMintAuditor(c) && cogStates[i].layer === 0).length;
+        if (!activeMintAuditor || deadNonAuditors % 2 === 0) return 0;
+        return activeMintAuditor.id === 'mint_bullion' ? 0.5 : 0.25;
+      };
+      const bullMarketMultiplier = getBullMarket();
       const isBullMarketActive = bullMarketMultiplier > 0;
       const getDefenseBonusLabel = (multiplier: number) => {
         const percent = Math.round(multiplier * 100);
@@ -1061,7 +1266,8 @@ function CogCalculatorContent() {
       };
 
       const getDefenseDownStacks = (cog: Cog) => {
-        // Earlier tracks can defeat Cogs and buff later tracks in this round.
+        // Read the live layers so a kill in an earlier gag track immediately
+        // buffs later tracks in this same round (for example Sound then Drop).
         return getFacilityDefenseDownStacks(
           cog.id,
           cogStates.map(state => state.layer),
@@ -1069,10 +1275,66 @@ function CogCalculatorContent() {
         );
       };
 
+      // Fired Up from last round's Field Promotion: 50% Defense Down this round.
+      const firedUpDefenseDown = (idx: number) => currentCogs[idx]?.isFiredUp ? FIELD_PROMOTION_DEFENSE_DOWN : 0;
+
+      // One-liner Defense Down (per Cog) and Toon Damage Up (every Cog) boost
+      // the gag tracks after the one that applied them, for this round only.
+      // Damage Up also boosts the Sound gags used alongside the Conch Shell.
+      const oneLinerDefenseDown = currentCogs.map(() => 0);
+      let oneLinerDamageUp = 0;
+
+      const steps: SimStep[] = [];
+      const recordStep = (
+        kind: SimStep['kind'],
+        damageUp: number,
+        getCog: (idx: number) => Omit<SimStepCog, 'cogId' | 'isV2' | 'isSummoned' | 'maxHp' | 'remainingHp' | 'isDead' | 'defenseDown' | 'isImmune' | 'isAttentive' | 'hasRemote' | 'events'>
+          & { oneLinerDefenseDown: number; events?: CogStepEvent[] },
+        gags: SimStep['gags'] = [],
+        actions?: SimStepAction[],
+        bullMarketNext?: number,
+      ) => {
+        steps.push({
+          kind, gags, damageUp, actions, bullMarket: bullMarketMultiplier, bullMarketNext,
+          cogs: currentCogs.map((cog, idx) => {
+            const { oneLinerDefenseDown: effectDefenseDown, ...stepCog } = getCog(idx);
+            const stacks = getDefenseDownStacks(cog);
+            const statusDefenseDown = stacks > 0 ? DEFENSE_DOWN_MULTIPLIERS[stacks] ?? stacks * 0.2 : 0;
+            const isAlive = cogStates[idx].layer > 0;
+            return {
+              events: [],
+              ...stepCog,
+              isImmune: isAlive && !!cog.isImmunity,
+              isAttentive: isAlive && (!!cog.isAttentive || (cog.attentiveRounds ?? 0) > 0),
+              hasRemote: isAlive && !!cog.remote,
+              cogId: cog.id,
+              isV2: !!cog.isV2,
+              isSummoned: !!cog.isOfficeSpawnedSupport,
+              maxHp: cogStates[idx].maxHp,
+              remainingHp: getRemainingHp(idx),
+              isDead: cogStates[idx].layer === 0,
+              defenseDown: cogStates[idx].layer === 0 ? 0 : statusDefenseDown + bullMarketMultiplier + firedUpDefenseDown(idx) + effectDefenseDown,
+            };
+          }),
+        });
+      };
+      const quietStepCog = (idx: number) => ({
+        isLured: !!currentCogs[idx].isLured && cogStates[idx].layer > 0,
+        isTrapped: !!currentCogs[idx].isTrapped && cogStates[idx].layer > 0,
+        oneLinerDefenseDown: 0, isHit: false, landed: 0, bonuses: [] as DamageLogEntry[],
+      });
+      recordStep('start', 0, quietStepCog);
+
       const trackOrder = ['special', 'trap', 'lure', 'sound', 'throw', 'squirt', 'drop'];
 
       trackOrder.forEach(trackId => {
-        const gagsInTrack = selectedGags.filter(g => g?.trackId === trackId);
+        // Game order: lower gag level first, then the rightmost toon first.
+        const gagsInTrack = selectedGags
+          .filter((g): g is NonNullable<SelectedGag> => g?.trackId === trackId)
+          .sort((a, b) => compareTrackAttackOrder(
+            { slot: selectedGags.indexOf(a), gagIndex: a.gagIndex },
+            { slot: selectedGags.indexOf(b), gagIndex: b.gagIndex },
+          ));
         if (gagsInTrack.length === 0) return;
         const hasRailroadConflict = trackId === 'trap'
           && gagsInTrack.length > 1
@@ -1080,51 +1342,71 @@ function CogCalculatorContent() {
 
         const hitCounts = Array(currentCogCount).fill(0);
         const trackBaseDamages = Array(currentCogCount).fill(0);
-        const defenseDownMultipliers = currentCogs.map((cog) => {
+        const defenseDownMultipliers = currentCogs.map((cog, idx) => {
           if (['trap', 'lure'].includes(trackId)) return 0;
 
           const defenseDownStacks = getDefenseDownStacks(cog);
           const statusMultiplier = defenseDownStacks > 0
             ? DEFENSE_DOWN_MULTIPLIERS[defenseDownStacks] ?? (defenseDownStacks * 0.2)
             : 0;
-          return statusMultiplier + bullMarketMultiplier;
+          return statusMultiplier + bullMarketMultiplier + firedUpDefenseDown(idx);
         });
 
+        const effectDefenseDown = [...oneLinerDefenseDown];
+        const effectDamageUp = trackId === 'sound'
+          ? Math.max(oneLinerDamageUp, ...gagsInTrack.map((gag) => getOneLiner(gag)?.damageUp ?? 0))
+          : oneLinerDamageUp;
+        const isDeadNow = (cogIdx: number) => cogStates[cogIdx]?.layer === 0;
+
+        const luredAtStartOfPhase = currentCogs.map(c => c.isLured);
+        const trappedAtStartOfPhase = currentCogs.map(c => c.isTrapped);
+        const remoteAtStartOfPhase = currentCogs.map(c => !!c.remote);
+        // Elephant-in-a-Safe rolls against its target: if that Cog is lured,
+        // the splash onto the other Cogs misses too.
+        const gagMisses = (gag: NonNullable<SelectedGag>, cogIdx: number) => trackId === 'drop'
+          && (dropMissesCog(gag, cogIdx, selectedGags, luredAtStartOfPhase, remoteAtStartOfPhase)
+            || (hasOneLinerSplash(gag) && luredAtStartOfPhase[gag.targetIdx ?? 0] && !remoteAtStartOfPhase[cogIdx]));
+
+        // Missed gags still count toward the same-gag bonus: a single Drop that
+        // lands keeps its 20% even when the Drop SOS with it misses.
         gagsInTrack.forEach(gag => {
           if (!gag) return;
-          const baseDmg = getGagDamage(gag);
-          const targets = gag.target === 'all' ? currentCogIndexes : [gag.targetIdx!];
-          targets.forEach(t => {
+          getGagHits(gag, currentCogCount, 0, isDeadNow).forEach(({ cogIdx: t }) => {
             if (t < 0 || t >= currentCogCount) return;
             hitCounts[t]++;
           });
         });
 
-        const luredAtStartOfPhase = currentCogs.map(c => c.isLured);
-        const trappedAtStartOfPhase = currentCogs.map(c => c.isTrapped);
         const phaseDamage = Array(currentCogCount).fill(0);
         const phaseLog = currentCogs.map(() => [] as DamageLogEntry[]);
         const instaKillThisPhase = Array(currentCogCount).fill(false);
         const trackHits: TrackHit[] = [];
+        // What each attack (in game order) deals each Cog; null when it doesn't touch it.
+        const attackDamage = gagsInTrack.map(() => currentCogs.map(() => null as number | null));
+        const instaKillAttack: Array<number | undefined> = currentCogs.map(() => undefined);
+        // Lure, Trap and one-liner effects as they stand after each attack.
+        const attackStatus: Array<{ isLured: boolean[]; isTrapped: boolean[]; defenseDown: number[]; damageUp: number }> = [];
+        // Events on each Cog, by the attack that caused them.
+        const cogEvents = currentCogs.map(() => [] as Array<{ attackIdx: number; event: CogStepEvent; gag?: NonNullable<SelectedGag> }>);
+        const addCogEvent = (cogIdx: number, attackIdx: number, event: CogStepEvent, gag?: NonNullable<SelectedGag>) =>
+          cogEvents[cogIdx]?.push({ attackIdx, event, gag });
 
-        gagsInTrack.forEach(gag => {
-          if (!gag) return;
+        gagsInTrack.forEach((gag, attackIdx) => {
           const slot = selectedGags.indexOf(gag);
           let baseDmg = getGagDamage(gag);
           const isPinkSlip = gag.trackId === 'special' && gag.gagIndex === 0;
           const sosData = gag.variant === 'sos' ? (SOS_GAGS[gag.trackId] || []).find(s => s.gagIndex === gag.gagIndex) : null;
           const isInstaKill = sosData?.isInstaKill;
           const isRemote = sosData?.isRemote;
-          const targets = gag.target === 'all' ? currentCogIndexes : [gag.targetIdx!];
+          const oneLiner = getOneLiner(gag);
 
-          targets.forEach(cogIdx => {
-            if (cogIdx < 0 || cogIdx >= currentCogCount) return;
+          const landHit = (cogIdx: number, hitDmg: number) => {
             const cog = currentCogs[cogIdx];
-            let currentDmg = baseDmg;
+            let currentDmg = hitDmg;
             const defenseDownStacks = getDefenseDownStacks(cog);
 
             const choice = COG_CHOICES.find(c => c.id === cog.id);
-            const hasMintSup = currentCogs.some(c => c.id === 'mint_coin' || c.id === 'mint_bullion');
+            const hasMintSup = currentCogs.some(c => isMintAuditorId(c.id));
             const isTenured = cog.isTenure || choice?.type === 'boss' || hasMintSup;
             const isImmune = !!cog.isImmunity;
 
@@ -1145,18 +1427,22 @@ function CogCalculatorContent() {
 
             if (isInstaKill && !isTenured && !isImmune) {
               instaKillThisPhase[cogIdx] = true;
+              instaKillAttack[cogIdx] ??= attackIdx;
               trackHits.push({ slot, gagIndex: gag.gagIndex, cogIdx, damage: 0, instaKill: true });
               return;
             }
 
-            const isForeman = cog.id === 'factory_scrap' || cog.id === 'factory_steel';
-            currentDmg = applyDefenseUp(currentDmg, hasForeman, isForeman, trackId);
+            const isForeman = isFactoryForeman(cog.id);
+            const hasDefenseUp = hasForeman && !cog.lostDefenseUp;
+            // A Trap keeps its full damage until it springs; Defense Up applies then.
+            if (trackId !== 'trap') currentDmg = applyDefenseUp(currentDmg, hasDefenseUp, isForeman, trackId);
 
-            // Negative facility modifiers apply before knockback and same-gag bonus.
+            // Negative facility modifiers such as Foreman apply to each gag's
+            // base damage before knockback and same-gag bonus are calculated.
             if (!['trap', 'lure', 'special'].includes(trackId) && !isPinkSlip) {
-              trackBaseDamages[cogIdx] += currentDmg;
-              // Drop misses lured cogs, so it can't defeat them.
-              const landed = !(trackId === 'drop' && luredAtStartOfPhase[cogIdx]);
+              // A missed Drop deals no damage, so it can't defeat the cog.
+              const landed = !gagMisses(gag, cogIdx);
+              if (landed) trackBaseDamages[cogIdx] += currentDmg;
               trackHits.push({ slot, gagIndex: gag.gagIndex, cogIdx, damage: landed ? currentDmg : 0 });
             }
 
@@ -1170,20 +1456,29 @@ function CogCalculatorContent() {
                 // More than 1 trap on the same turn cancels everything out (including previous traps)
                 cog.isTrapped = false;
                 trapDamageOnCog[cogIdx] = 0;
+                addCogEvent(cogIdx, attackIdx, 'trapCancelled');
               } else if (isRailroad) {
                 // Railroad overrides existing trap and lure statuses
                 cog.isTrapped = true;
                 cog.isLured = false;
                 cog.lureDuration = 0;
+                cog.trapDefenseDown = 0;
+                cog.trapGag = gag;
                 trapDamageOnCog[cogIdx] = currentDmg;
               } else if (!luredAtStartOfPhase[cogIdx] && !trappedAtStartOfPhase[cogIdx]) {
                 // Regular traps only apply if not lured and not already trapped
                 cog.isTrapped = true;
+                cog.trapDefenseDown = oneLiner?.defenseDown ?? 0;
+                cog.trapGag = gag;
                 trapDamageOnCog[cogIdx] = currentDmg;
+              } else {
+                addCogEvent(cogIdx, attackIdx, 'trapNotSet');
               }
             } else if (trackId === 'lure') {
               if (trappedAtStartOfPhase[cogIdx]) {
-                let trapDmg = trapDamageOnCog[cogIdx];
+                addCogEvent(cogIdx, attackIdx, 'trapSprung', cog.trapGag);
+                cog.trapGag = undefined;
+                let trapDmg = applyDefenseUp(trapDamageOnCog[cogIdx], hasDefenseUp, isForeman, 'trap');
                 addDamageLog(phaseLog[cogIdx], { source: 'trap', label: 'base', amount: trapDmg, isBonus: false });
                 let trapOrangeMultiplier = 0;
                 if (defenseDownStacks > 0) {
@@ -1191,6 +1486,10 @@ function CogCalculatorContent() {
                 }
                 if (isBullMarketActive) {
                   trapOrangeMultiplier += bullMarketMultiplier;
+                }
+                trapOrangeMultiplier += firedUpDefenseDown(cogIdx);
+                if (getLureBoostsTrap()) {
+                  trapOrangeMultiplier += oneLiner?.defenseDown ?? 0;
                 }
                 if (trapOrangeMultiplier > 0) {
                   const trapBonus = Math.ceil(trapDmg * trapOrangeMultiplier);
@@ -1200,25 +1499,33 @@ function CogCalculatorContent() {
                 phaseDamage[cogIdx] += trapDmg;
                 trackDamages['trap'] = (trackDamages['trap'] || 0) + trapDmg;
                 trapDamageOnCog[cogIdx] = 0;
+                oneLinerDefenseDown[cogIdx] += (cog.trapDefenseDown ?? 0) + (oneLiner?.defenseDown ?? 0);
+                cog.trapDefenseDown = 0;
                 cog.isTrapped = false;
                 cog.isLured = false;
                 cog.lureDuration = 0;
               } else if (!luredAtStartOfPhase[cogIdx]) {
                 cog.isLured = true;
                 let newDuration;
+                oneLinerDefenseDown[cogIdx] += oneLiner?.defenseDown ?? 0;
                 if (gag.variant === 'sos' && sosData?.rounds) {
                   newDuration = sosData.rounds;
+                } else if (oneLiner?.rounds) {
+                  newDuration = oneLiner.rounds;
                 } else {
                   newDuration = LURE_DURATIONS[gag.gagIndex] || 3;
                 }
                 const choice = COG_CHOICES.find(c => c.id === cog.id);
-                const isAttentive = cog.isAttentive || choice?.type === 'boss';
+                const isAttentive = cog.isAttentive || (cog.attentiveRounds ?? 0) > 0 || choice?.type === 'boss';
                 if (isAttentive) {
                   newDuration = 1;
                 }
                 cog.lureDuration = Math.max(cog.lureDuration || 0, newDuration);
+              } else {
+                addCogEvent(cogIdx, attackIdx, 'lureNoEffect');
               }
             } else if (trackId === 'sound') {
+              oneLinerDamageUp = Math.max(oneLinerDamageUp, oneLiner?.damageUp ?? 0);
               phaseDamage[cogIdx] += currentDmg;
               addDamageLog(phaseLog[cogIdx], { source: trackId, label: 'base', amount: currentDmg, isBonus: false });
               trackDamages[trackId] = (trackDamages[trackId] || 0) + currentDmg;
@@ -1231,17 +1538,32 @@ function CogCalculatorContent() {
               cog.isLured = false;
               cog.lureDuration = 0;
             } else if (trackId === 'drop') {
-              if (!luredAtStartOfPhase[cogIdx]) {
+              if (!gagMisses(gag, cogIdx)) {
                 phaseDamage[cogIdx] += currentDmg;
                 addDamageLog(phaseLog[cogIdx], { source: trackId, label: 'base', amount: currentDmg, isBonus: false });
                 trackDamages[trackId] = (trackDamages[trackId] || 0) + currentDmg;
+              } else {
+                addCogEvent(cogIdx, attackIdx, 'miss');
               }
             }
+          };
+
+          getGagHits(gag, currentCogCount, baseDmg, isDeadNow).forEach(({ cogIdx, damage: hitDmg }) => {
+            if (cogIdx < 0 || cogIdx >= currentCogCount) return;
+            const damageBefore = phaseDamage[cogIdx];
+            landHit(cogIdx, hitDmg);
+            attackDamage[attackIdx][cogIdx] = (attackDamage[attackIdx][cogIdx] ?? 0) + phaseDamage[cogIdx] - damageBefore;
+          });
+          attackStatus.push({
+            isLured: currentCogs.map(c => !!c.isLured),
+            isTrapped: currentCogs.map(c => !!c.isTrapped),
+            defenseDown: [...oneLinerDefenseDown],
+            damageUp: trackId === 'sound' ? effectDamageUp : oneLinerDamageUp,
           });
         });
 
-        // Positive Defense Down is added to orange damage. For Throw/Squirt on a
-        // lured cog, it combines with the 50% knockback multiplier.
+        // Positive Defense Down is added to the orange-damage multiplier. For
+        // Throw/Squirt on a lured cog, it combines with the 50% knockback bonus.
         const applyOrangeBonus = (idx: number) => {
           const totalBase = trackBaseDamages[idx];
           if (totalBase <= 0) return;
@@ -1249,11 +1571,14 @@ function CogCalculatorContent() {
 
           const knockbackMultiplier =
             (trackId === 'throw' || trackId === 'squirt') && luredAtStartOfPhase[idx] ? 0.5 : 0;
-          const orangeBonus = Math.ceil(totalBase * (defenseDownMultipliers[idx] + knockbackMultiplier));
+          const defenseMultiplier = defenseDownMultipliers[idx] + effectDefenseDown[idx];
+          const orangeBonus = Math.ceil(totalBase * (defenseMultiplier + effectDamageUp + knockbackMultiplier));
           if (orangeBonus > 0) {
             const knockbackBonus = knockbackMultiplier > 0 ? Math.min(orangeBonus, Math.ceil(totalBase * knockbackMultiplier)) : 0;
+            const damageUpBonus = effectDamageUp > 0 ? Math.min(orangeBonus - knockbackBonus, Math.ceil(totalBase * effectDamageUp)) : 0;
             addDamageLog(phaseLog[idx], { source: trackId, label: 'Knockback (50%)', amount: knockbackBonus, isBonus: true });
-            addDamageLog(phaseLog[idx], { source: trackId, label: getDefenseBonusLabel(defenseDownMultipliers[idx]), amount: orangeBonus - knockbackBonus, isBonus: true });
+            addDamageLog(phaseLog[idx], { source: trackId, label: `Damage Up (${Math.round(effectDamageUp * 100)}%)`, amount: damageUpBonus, isBonus: true });
+            addDamageLog(phaseLog[idx], { source: trackId, label: getDefenseBonusLabel(defenseMultiplier), amount: orangeBonus - knockbackBonus - damageUpBonus, isBonus: true });
             phaseDamage[idx] += orangeBonus;
             trackDamages[trackId] = (trackDamages[trackId] || 0) + orangeBonus;
           }
@@ -1296,7 +1621,7 @@ function CogCalculatorContent() {
               const projectedLayers = getLayersBeforeLastHit(trackHits, idx, killStates);
               const stacks = getFacilityDefenseDownStacks(currentCogs[idx].id, projectedLayers, !!currentCogs[idx].isDefenseDown);
               const statusMultiplier = stacks > 0 ? DEFENSE_DOWN_MULTIPLIERS[stacks] ?? (stacks * 0.2) : 0;
-              defenseDownMultipliers[idx] = statusMultiplier + bullMarketMultiplier;
+              defenseDownMultipliers[idx] = statusMultiplier + bullMarketMultiplier + firedUpDefenseDown(idx);
               applyOrangeBonus(idx);
               applyComboBonus(idx);
             });
@@ -1326,37 +1651,102 @@ function CogCalculatorContent() {
           }
         };
 
-        // Resolve phase damage with v2 layer caps
-        phaseDamage.forEach((dmg, idx) => {
-          const state = cogStates[idx];
-          if (state.layer === 0) return; // already dead
-
-          if (instaKillThisPhase[idx]) {
-            const cog = currentCogs[idx];
-            const hpLeftForKill = (cog.isV2 ? state.maxHp * 2 : state.maxHp) - (cumulativeDamages[idx] + cogDamagesThisRound[idx]);
-            state.totalEffectiveDamage += hpLeftForKill;
-            cogDamagesThisRound[idx] += hpLeftForKill;
-            addDamageLog(damageLog[idx], { source: 'instakill', label: 'Insta-kill', amount: hpLeftForKill, isBonus: false });
-            state.layer = 0;
-            state.damageOnCurrentLayer = 0;
-            currentCogs[idx].isLured = false;
-            currentCogs[idx].lureDuration = 0;
-            currentCogs[idx].isTrapped = false;
-            currentCogs[idx].trapDamage = 0;
-            currentCogs[idx].remote = undefined;
-            currentCogs[idx].isRemoteDmg = false;
-            currentCogs[idx].isRemoteHeal = false;
-            trapDamageOnCog[idx] = 0;
-            return;
-          }
-
-          if (dmg === 0) return;
-          if (!currentCogs[idx].isImmunity) phaseLog[idx].forEach(entry => addDamageLog(damageLog[idx], entry));
-          resolveDamage(dmg, idx);
+        // Each Cog's damage lands the way the game splits it (see
+        // getCogTrackRuns), with the track's bonuses on its last hit. A hit that
+        // finishes a 2.0's outer shell loses the rest; a later hit lands on the
+        // skelecog.
+        const landings = currentCogIndexes.map(idx => {
+          const runs = getCogTrackRuns(attackDamage.map(row => row[idx]));
+          const bonus = phaseDamage[idx] - runs.reduce((sum, run) => sum + run.amount, 0);
+          if (runs.length) runs[runs.length - 1].amount += Math.max(0, bonus);
+          else if (phaseDamage[idx] > 0) runs.push({ endAttack: gagsInTrack.length - 1, amount: phaseDamage[idx] });
+          return runs;
         });
 
+        const killInstantly = (idx: number) => {
+          const state = cogStates[idx];
+          if (state.layer === 0) return; // already dead
+          const cog = currentCogs[idx];
+          const hpLeftForKill = (cog.isV2 ? state.maxHp * 2 : state.maxHp) - (cumulativeDamages[idx] + cogDamagesThisRound[idx]);
+          state.totalEffectiveDamage += hpLeftForKill;
+          cogDamagesThisRound[idx] += hpLeftForKill;
+          addDamageLog(damageLog[idx], { source: 'instakill', label: 'Insta-kill', amount: hpLeftForKill, isBonus: false });
+          state.layer = 0;
+          state.damageOnCurrentLayer = 0;
+          currentCogs[idx].isLured = false;
+          currentCogs[idx].lureDuration = 0;
+          currentCogs[idx].isTrapped = false;
+          currentCogs[idx].trapDamage = 0;
+          currentCogs[idx].remote = undefined;
+          currentCogs[idx].isRemoteDmg = false;
+          currentCogs[idx].isRemoteHeal = false;
+          trapDamageOnCog[idx] = 0;
+        };
+
+        currentCogIndexes.forEach(idx => {
+          if (cogStates[idx].layer === 0 || instaKillThisPhase[idx] || phaseDamage[idx] === 0) return;
+          if (!currentCogs[idx].isImmunity) phaseLog[idx].forEach(entry => addDamageLog(damageLog[idx], entry));
+        });
+
+        // Land the hits in game order. Gags whose damage lands together share
+        // one step, which closes once no Cog is waiting on a later gag.
+        let stepGags: SimStep['gags'] = [];
+        let stepLanded = currentCogs.map(() => 0);
+        let stepBonuses = currentCogs.map(() => [] as DamageLogEntry[]);
+        let stepHit = currentCogs.map(() => false);
+        let stepFirstAttack = 0;
+        gagsInTrack.forEach((gag, attackIdx) => {
+          stepGags.push({ gag, slot: selectedGags.indexOf(gag) });
+          let hasQueuedDamage = false;
+          currentCogIndexes.forEach(idx => {
+            if (attackDamage[attackIdx][idx] !== null) stepHit[idx] = true;
+            if (instaKillThisPhase[idx]) {
+              if (instaKillAttack[idx] === attackIdx && cogStates[idx].layer > 0) {
+                killInstantly(idx);
+                addCogEvent(idx, attackIdx, 'instaKill');
+              }
+              return;
+            }
+            // Damage on a defeated or immune Cog never lands.
+            if (cogStates[idx].layer > 0 && currentCogs[idx].isImmunity && attackDamage[attackIdx][idx] !== null && !['trap', 'lure'].includes(trackId)) {
+              addCogEvent(idx, attackIdx, 'immune');
+            }
+            if (cogStates[idx].layer === 0 || currentCogs[idx].isImmunity) return;
+            const runs = landings[idx];
+            const run = runs.find(candidate => candidate.endAttack === attackIdx);
+            if (!run) {
+              if (attackDamage[attackIdx][idx] !== null) hasQueuedDamage = true;
+              return;
+            }
+            stepLanded[idx] += run.amount;
+            if (run === runs[runs.length - 1]) stepBonuses[idx] = phaseLog[idx].filter(entry => entry.isBonus);
+            if (run.amount > 0) resolveDamage(run.amount, idx);
+          });
+          if (hasQueuedDamage && attackIdx < gagsInTrack.length - 1) return;
+          const status = attackStatus[attackIdx];
+          const [landed, bonuses, isHit, firstAttack] = [stepLanded, stepBonuses, stepHit, stepFirstAttack];
+          const stepEvents = (idx: number) => cogEvents[idx].filter(entry => entry.attackIdx >= firstAttack && entry.attackIdx <= attackIdx);
+          recordStep('gag', status.damageUp, idx => ({
+            events: [...new Set(stepEvents(idx).map(entry => entry.event))],
+            trapGag: stepEvents(idx).find(entry => entry.event === 'trapSprung')?.gag,
+            isLured: status.isLured[idx] && cogStates[idx].layer > 0,
+            isTrapped: status.isTrapped[idx] && cogStates[idx].layer > 0,
+            oneLinerDefenseDown: status.defenseDown[idx],
+            isHit: isHit[idx],
+            landed: landed[idx],
+            bonuses: bonuses[idx],
+          }), stepGags);
+          stepGags = [];
+          stepLanded = currentCogs.map(() => 0);
+          stepBonuses = currentCogs.map(() => [] as DamageLogEntry[]);
+          stepHit = currentCogs.map(() => false);
+          stepFirstAttack = attackIdx + 1;
+        });
       });
 
+      const hpBeforeRoundEnd = currentCogIndexes.map(getRemainingHp);
+
+      const remoteEvents = currentCogs.map(() => [] as CogStepEvent[]);
       // NEW: Absolute Final Phase (Remotes)
       // Process from right to left (4, 3, 2, 1) -> Indices 3, 2, 1, 0
       for (let i = currentCogCount - 1; i >= 0; i--) {
@@ -1404,6 +1794,7 @@ function CogCalculatorContent() {
 
         // 2. Damage to self on expiry
         if (remote.roundsLeft <= 0) {
+          remoteEvents[i].push('remoteExpired');
           const dmgExpire = remote.damageOnExpire;
           const applyDmg = (d: number, idx: number) => {
             const s = cogStates[idx];
@@ -1432,12 +1823,179 @@ function CogCalculatorContent() {
           cog.isRemoteHeal = false;
         }
 
-        // A remote-controlled Cog acts at the end of the round, waking it
+        // A remote-controlled Cog acts at the end of the round, which wakes it
         // from Lure even when no Toon attack did so earlier in the round.
+        if (cog.isLured) remoteEvents[i].push('remoteWoke');
         wakeRemoteControlledCog(cog);
       }
 
-      finalizeOfficeClerkImmunity();
+      // Remote damage, measured before supervisor heals and summons change health.
+      const hpAfterRemotes = currentCogIndexes.map(getRemainingHp);
+      recordStep('remote', 0, idx => ({ ...quietStepCog(idx), landed: Math.max(0, (hpBeforeRoundEnd[idx] ?? 0) - (hpAfterRemotes[idx] ?? 0)), events: remoteEvents[idx] }));
+      const wasImmune = currentCogs.map((cog, idx) => cogStates[idx].layer > 0 && !!cog.isImmunity);
+      const officeClerkProtectionStarted = finalizeOfficeClerkImmunity();
+      // Statuses that start or end as the round closes, for the end step.
+      const endEvents = currentCogs.map((cog, idx) => {
+        if (cogStates[idx].layer === 0) return [] as CogStepEvent[];
+        const events: CogStepEvent[] = [];
+        if (!wasImmune[idx] && cog.isImmunity) events.push('immunityStart');
+        if (wasImmune[idx] && !cog.isImmunity) events.push('immunityEnd');
+        return events;
+      });
+      const wasFiredUp = currentCogs.map((cog, idx) => cogStates[idx].layer > 0 && !!cog.isFiredUp);
+      const attentiveEnding = currentCogs.map((cog, idx) => cogStates[idx].layer > 0 && cog.attentiveRounds === 1);
+
+      // Supervisor moves go after every Toon gag and Remote. Fired Up only
+      // lasts the round after Field Promotion, so this round's move replaces it;
+      // Attentive from a move counts down one round at a time.
+      currentCogs.forEach(cog => {
+        cog.isFiredUp = false;
+        if (cog.attentiveRounds) cog.attentiveRounds--;
+      });
+      // Cogs as they stand when the supervisor acts, for the move picker.
+      const moveCogs = currentCogs.map((cog, i) => ({
+        ...cog,
+        simMaxHp: cogStates[i].maxHp,
+        simRemainingHp: getRemainingHp(i),
+        isDead: cogStates[i].layer === 0,
+        remote: cog.remote ? { ...cog.remote } : undefined,
+      }));
+      // Picks for a supervisor not in the lineup are ignored.
+      const chosenMove = supervisorMoves[r];
+      const supervisorMove = chosenMove && currentCogs.some(cog => SUPERVISOR_MOVES[chosenMove.id].isUser(cog.id)) ? chosenMove : null;
+      let supervisorMoveBlocker: string | null = null;
+      const supervisorActions: SimStepAction[] = [];
+      const supervisorHealed = currentCogs.map(() => 0);
+      if (supervisorMove) {
+        const moveInfo = SUPERVISOR_MOVES[supervisorMove.id];
+        const userIdx = currentCogs.findIndex((cog, idx) => moveInfo.isUser(cog.id) && (moveInfo.usableAtZeroHp || cogStates[idx].layer > 0));
+        const user = currentCogs[userIdx];
+        const targetIdx = supervisorMove.targetIdx;
+        const target = currentCogs[targetIdx];
+        const targetState = cogStates[targetIdx];
+        if (!user) supervisorMoveBlocker = `the ${moveInfo.supervisorName} is defeated`;
+        else if (moveInfo.onlyAtZeroHp && cogStates[userIdx].layer > 0) supervisorMoveBlocker = `the ${moveInfo.supervisorName} still has health`;
+        // A lured supervisor loses its turn.
+        else if (user.isLured) supervisorMoveBlocker = `the ${moveInfo.supervisorName} is lured`;
+        else if (!target || targetIdx === userIdx) supervisorMoveBlocker = 'no valid target';
+        else if (targetState.layer === 0) supervisorMoveBlocker = 'the target is defeated';
+        else if (supervisorMove.id === 'promoted' && !getPromotedCogId(target.id, user.id)) supervisorMoveBlocker = 'the target cannot be promoted';
+        else {
+          const targetLabel = getStepCogLabel(target.id, !!target.isV2);
+          const wasLured = !!target.isLured;
+          if (moveInfo.unlures) {
+            target.isLured = false;
+            target.lureDuration = 0;
+          }
+          if (supervisorMove.id === 'fieldPromotion') {
+            target.isFiredUp = true;
+            target.lostDefenseUp = true;
+          }
+          if (supervisorMove.id === 'promoted') {
+            // The new level's extra health is added on top; damage taken stays.
+            const promotedId = getPromotedCogId(target.id, user.id)!;
+            const healthGain = COG_HEALTH[Number(promotedId)] - COG_HEALTH[Number(target.id)];
+            target.id = promotedId;
+            targetState.maxHp += healthGain;
+          }
+          const heal = Math.min(moveInfo.heal?.(user.id) ?? 0, targetState.damageOnCurrentLayer);
+          targetState.damageOnCurrentLayer -= heal;
+          targetState.totalEffectiveDamage -= heal;
+          cumulativeDamages[targetIdx] -= heal;
+          const attentiveRounds = moveInfo.attentiveRounds?.(user.id) ?? 0;
+          if (attentiveRounds) target.attentiveRounds = Math.max(target.attentiveRounds ?? 0, attentiveRounds);
+          supervisorHealed[targetIdx] = heal;
+          const effects = [
+            supervisorMove.id === 'fieldPromotion' && 'Defense Down 50% next round',
+            supervisorMove.id === 'promoted' && `now ${getStepCogLabel(target.id, !!target.isV2)}`,
+            heal > 0 && `heals ${heal}`,
+            attentiveRounds && `Attentive for ${plural(attentiveRounds, 'round')}`,
+            wasLured && moveInfo.unlures && 'unlured',
+          ].filter(Boolean);
+          supervisorActions.push({ cogId: user.id, name: moveInfo.name, detail: `Cog ${targetIdx + 1} (${targetLabel}): ${effects.join(', ') || 'no change'}.` });
+        }
+        if (supervisorMoveBlocker) {
+          const userId = (user ?? currentCogs.find(cog => moveInfo.isUser(cog.id)))?.id ?? '';
+          supervisorActions.push({ cogId: userId, name: moveInfo.name, detail: `No effect: ${supervisorMoveBlocker}.`, blocked: true });
+        }
+      }
+
+      // Last, the Clerk summons into empty or defeated slots: at most 3 a battle.
+      const summonClerkIdx = getOfficeClerkIndex();
+      const summonClerk = currentCogs[summonClerkIdx];
+      const summonSlots: Array<{ slot: number; occupant: Cog | null }> = [];
+      const summons: Array<{ slot: number; level: number; isV2?: boolean }> = [];
+      const summonsLeft = MAX_CLERK_SUMMONS - clerkSummonsUsed;
+      let summonIsAuto = false;
+      let summonBlocker: string | null = null;
+      if (summonClerk && cogStates[summonClerkIdx].layer > 0) {
+        for (let slot = 0; slot < COG_SLOTS_PER_ROUND; slot++) {
+          if (slot === summonClerkIdx) continue;
+          if (slot >= currentCogs.length) summonSlots.push({ slot, occupant: null });
+          else if (cogStates[slot].layer === 0) summonSlots.push({ slot, occupant: { ...currentCogs[slot] } });
+        }
+        const levels = getSummonLevels(summonClerk.id);
+        const choice = clerkSummons[r];
+        const picks = choice
+          ? summonSlots.filter(({ slot }) => (choice[slot] ?? 0) > 0)
+            .map(({ slot }) => ({ slot, level: levels.includes(choice[slot]) ? choice[slot] : getDefaultSummonLevel(summonClerk.id) }))
+          // In game she fills as many open slots as her pool of 3 allows the
+          // round her Witness Protection starts.
+          : officeClerkProtectionStarted ? summonSlots.slice(0, Math.max(0, summonsLeft)).map(({ slot }) => ({ slot, level: getDefaultSummonLevel(summonClerk.id) })) : [];
+        summonIsAuto = !choice && picks.length > 0;
+        if (picks.length > summonsLeft) summonBlocker = summonsLeft > 0 ? `she only has ${plural(summonsLeft, 'summon')} left` : 'she has no summons left';
+        picks.slice(0, Math.max(0, summonsLeft)).forEach(({ slot, level }) => {
+          const placedSlot = placeCogInSlot(slot, { id: String(level), isTrapped: false, isLured: false, isV2: false, isOfficeSpawnedSupport: true });
+          summons.push({ slot: placedSlot, level });
+        });
+        clerkSummonsUsed += summons.length;
+        // Defeating any Cog, the new ones included, ends Witness Protection.
+        if (summons.length && summonClerk.isImmunity) summonClerk.immunitySupportCount = countAliveOfficeSupports(summonClerkIdx);
+        // With no allies left to defeat, she keeps it for one round anyway.
+        if (summonClerk.isImmunity && countAliveOfficeSupports(summonClerkIdx) === 0) summonClerk.immunityEndsRound ??= r + 1;
+      }
+      let summonReason: 'clerk' | 'president' | null = summons.length ? 'clerk' : null;
+
+      // The Club President calls her reinforcements once, as Presidential
+      // Protection starts, if a supporting slot is open then. They queue and
+      // join as slots open up.
+      const presidentIdx = currentCogs.findIndex(cog => isClubPresident(cog.id));
+      if (presidentIdx !== -1 && cogStates[presidentIdx].layer === 0) {
+        const openSlots: number[] = [];
+        for (let slot = 0; slot < COG_SLOTS_PER_ROUND; slot++) {
+          if (slot !== presidentIdx && (slot >= currentCogs.length || cogStates[slot].layer === 0)) openSlots.push(slot);
+        }
+        if (!presidentHasSummoned) {
+          presidentHasSummoned = true;
+          if (openSlots.length) presidentQueue = getPresidentReinforcements(currentCogs[presidentIdx].id);
+        }
+        while (presidentQueue.length && openSlots.length) {
+          const slot = openSlots.shift()!;
+          const { level, isV2 } = presidentQueue.shift()!;
+          const placedSlot = placeCogInSlot(slot, { id: String(level), isTrapped: false, isLured: false, isV2 });
+          summons.push({ slot: placedSlot, level, isV2 });
+          summonReason = 'president';
+          summonIsAuto = true;
+        }
+      }
+
+      if (summons.length) {
+        const summonerId = summonReason === 'president' ? currentCogs[presidentIdx].id : summonClerk.id;
+        const joined = summons.map(summon => `Level ${summon.level}${summon.isV2 ? ' 2.0' : ''} as Cog ${summon.slot + 1}`).join(', ');
+        supervisorActions.push({
+          cogId: summonerId,
+          name: summonReason === 'president' ? 'Reinforcements' : 'Summon',
+          detail: `${joined}${summonReason === 'clerk' && summonIsAuto ? ' (auto at half health)' : ''}.`,
+        });
+      }
+      if (summonBlocker) supervisorActions.push({ cogId: summonClerk.id, name: 'Summon', detail: `Short: ${summonBlocker}.`, blocked: true });
+      const joinedSlots = new Set(summons.map(summon => summon.slot));
+      recordStep('supervisor', 0, idx => ({
+        ...quietStepCog(idx),
+        isHit: supervisorMove?.targetIdx === idx && !supervisorMoveBlocker || joinedSlots.has(idx),
+        landed: 0,
+        healed: supervisorHealed[idx] ?? 0,
+      }), [], supervisorActions);
 
       currentCogs.forEach((cog, i) => {
         cog.trapDamage = trapDamageOnCog[i] ?? 0;
@@ -1451,6 +2009,15 @@ function CogCalculatorContent() {
         cumulativeDamages[i] += cogDamagesThisRound[i] ?? 0;
       });
 
+      recordStep('end', 0, idx => ({
+        ...quietStepCog(idx),
+        events: cogStates[idx].layer === 0 ? [] : [
+          ...(endEvents[idx] ?? []),
+          ...(wasFiredUp[idx] && !currentCogs[idx].isFiredUp ? ['firedUpEnd' as const] : []),
+          ...(attentiveEnding[idx] && !currentCogs[idx].attentiveRounds ? ['attentiveEnd' as const] : []),
+        ],
+      }), [], undefined, getBullMarket());
+
       results.push({
         finalCogs: currentCogs.map((c, i) => ({
           ...c,
@@ -1462,14 +2029,26 @@ function CogCalculatorContent() {
         cogDamages: [...cumulativeDamages],
         roundCogDamages: [...cogDamagesThisRound],
         roundDamageLog: damageLog,
+        steps,
         trackDamages,
         isBullMarketActive,
-        bullMarketMultiplier
+        bullMarketMultiplier,
+        supervisorMove,
+        supervisorMoveBlocker,
+        moveCogs,
+        summonSlots,
+        summons,
+        summonsLeft,
+        summonIsAuto,
+        summonReason,
+        summonBlocker,
       });
     }
 
     return results;
-  }, [selectedGagsByRound, gagTracks, cogs]);
+  // oneLinerOverrides, oneLinerOrderLevel, lureBoostsTrap: the simulation
+  // reads the live one-liner stats and settings they change.
+  }, [selectedGagsByRound, supervisorMoves, clerkSummons, gagTracks, cogs, oneLinerOverrides, oneLinerOrderLevel, lureBoostsTrap]);
 
   const activeStats = roundResults[activeRound];
   const toonsHitRounds = useMemo(() => getToonsHitRounds(selectedGagsByRound), [selectedGagsByRound]);
@@ -1494,8 +2073,349 @@ function CogCalculatorContent() {
       anchor: { left: bounds.left + bounds.width / 2, top: bounds.top, bottom: bounds.bottom }, root });
   };
 
+  /** Rounds where gags or a supervisor act, so the step list has something to show. */
+  const roundHasSteps = (roundIndex: number) => selectedGagsByRound[roundIndex].some(Boolean)
+    || !!roundResults[roundIndex]?.steps.some(step => step.actions?.length);
+  const roundStepperButton = (roundIndex: number) => roundHasSteps(roundIndex) ? (
+    <button type="button" aria-label={`Step through round ${roundIndex + 1}`} title="Step through this round gag by gag"
+      onClick={event => { event.stopPropagation(); setRoundDamageTooltip(null); setStepperRound(roundIndex); }}
+      className="mt-0.5 flex cursor-pointer items-center gap-0.5 rounded bg-emerald-800 px-1.5 py-0.5 text-[9px] font-black uppercase text-white hover:bg-emerald-700">
+      <svg aria-hidden="true" width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l12 9-12 9zM19 3h2v18h-2z" /></svg>
+      Steps
+    </button>
+  ) : null;
+
+  // Supervisor moves the lineup's supervisors can use.
+  const lineupSupervisorMoves = SUPERVISOR_MOVE_IDS.filter(id => cogs.some(cog => SUPERVISOR_MOVES[id].isUser(cog.id)));
+  const getMoveUser = (id: SupervisorMoveId) => cogs.find(cog => SUPERVISOR_MOVES[id].isUser(cog.id));
+  const getMoveUserImg = (id: SupervisorMoveId) => COG_CHOICES.find(c => c.id === getMoveUser(id)?.id)?.img as string | undefined;
+  /** A new lineup starts without supervisor picks: they're tied to Cog slots. */
+  const changeLineup: typeof setCogs = (next) => {
+    setCogs(next);
+    setSupervisorMoves(getDefaultSupervisorMoves());
+    setClerkSummons(getDefaultSummons());
+  };
+  const lineupClerk = cogs.find(cog => isOfficeClerkId(cog.id));
+  const lineupClerkImg = COG_CHOICES.find(c => c.id === lineupClerk?.id)?.img as string | undefined;
+  const setRoundSummons = (roundIndex: number, choice: SummonChoice) =>
+    setClerkSummons(prev => prev.map((current, idx) => idx === roundIndex ? choice : current));
+  const setSupervisorMove = (roundIndex: number, move: SupervisorMoveChoice) => {
+    setSupervisorMoves(prev => prev.map((current, idx) => idx === roundIndex ? move : current));
+    setSupervisorMenuRound(null);
+  };
+  const getCogShortLabel = (cog: Cog | undefined) => {
+    const choice = cog && COG_CHOICES.find(c => c.id === cog.id);
+    if (!cog || !choice) return 'Cog';
+    return choice.type === 'normal' ? `Lvl ${choice.id}${cog.isV2 ? ' v2' : ''}` : choice.label;
+  };
+  /** The move the round uses: the pick, if its supervisor is in the lineup. */
+  const getRoundSupervisorMove = (roundIndex: number): SupervisorMove | null => roundResults[roundIndex]?.supervisorMove ?? null;
+  /** Why the round's move does nothing, judged after the round's gags and Remotes. */
+  const getSupervisorMoveBlocker = (roundIndex: number) =>
+    getRoundSupervisorMove(roundIndex) ? roundResults[roundIndex]?.supervisorMoveBlocker ?? null : null;
+
+  const supervisorMoveCell = (roundIndex: number) => {
+    if (!lineupSupervisorMoves.length) return null;
+    const move = getRoundSupervisorMove(roundIndex);
+    const blocker = getSupervisorMoveBlocker(roundIndex);
+    const summons = roundResults[roundIndex]?.summons ?? [];
+    const isAuto = !!roundResults[roundIndex]?.summonIsAuto;
+    const hasTarget = !!move;
+    const hasAction = !!move || summons.length > 0;
+    const summonReason = roundResults[roundIndex]?.summonReason;
+    const supervisorImg = move ? getMoveUserImg(move.id) : summons.length && summonReason === 'clerk' ? lineupClerkImg : getMoveUserImg(lineupSupervisorMoves[0]);
+    const summonLevels = summons.map(summon => `${summon.level}${summon.isV2 ? ' (2.0)' : ''}`).join(', ');
+    const summonText = !summons.length ? ''
+      : summonReason === 'president' ? `Reinforcements: Lv ${summonLevels}.`
+      : `Summons Lv ${summonLevels}${isAuto ? ' (auto at half health)' : ''}.`;
+    // The target as it stands when the move goes (earlier promotions included), and after it.
+    const targetBefore = move ? (roundIndex > 0 ? roundResults[roundIndex - 1]?.finalCogs : cogs)?.[move.targetIdx] : undefined;
+    const targetAfter = move ? roundResults[roundIndex]?.finalCogs[move.targetIdx] : undefined;
+    const targetLabel = move?.id === 'promoted' && !blocker && targetAfter
+      ? `${getCogShortLabel(targetBefore)} → ${getCogShortLabel(targetAfter)}`
+      : getCogShortLabel(targetBefore);
+    const moveText = move
+      ? `${SUPERVISOR_MOVES[move.id].name} on Cog ${move.targetIdx + 1} (${targetLabel})${blocker ? `. No effect: ${blocker}.` : '.'}`
+      : '';
+    const title = hasAction ? [moveText, summonText].filter(Boolean).join(' ') : 'No supervisor move';
+    const tip: GagTooltipContent = move
+      ? { name: SUPERVISOR_MOVES[move.id].name, description: [`Cog ${move.targetIdx + 1} (${targetLabel})`, blocker && `No effect: ${blocker}`, summonText].filter(Boolean).join('\n') }
+      : summons.length ? tipFromText(summonText.replace(/\.$/, '').replace(/^Summons /, 'Summon: '))
+      : { name: 'No supervisor move' };
+    return (
+      <div className="flex shrink-0 flex-col items-center border-l border-white/10 pl-1.5"
+        // The round summary is about the gags, so it hides over this column.
+        onMouseEnter={() => setRoundDamageTooltip(null)}
+        onMouseLeave={(event) => {
+          const row = event.currentTarget.closest<HTMLElement>('[data-round-row]');
+          if (row && event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) {
+            roundRowHoverProps(roundIndex).onMouseEnter({ currentTarget: row });
+          }
+        }}>
+        <div className="mb-0.5 flex h-2.5 items-center gap-0.5">
+          {[0, 1, 2, 3].map(cIdx => (
+            <span key={cIdx} className={`text-[8px] w-1.5 text-center font-black ${hasTarget ? 'text-emerald-400' : 'text-white/10'}`}>
+              {hasTarget && move?.targetIdx === cIdx ? 'X' : '-'}
+            </span>
+          ))}
+        </div>
+        <HoverTip content={tip}>
+        <button type="button" aria-label={title} aria-haspopup="menu" aria-expanded={supervisorMenuRound?.round === roundIndex}
+          onClick={(event) => {
+            event.stopPropagation();
+            setRoundDamageTooltip(null);
+            if (supervisorMenuRound?.round === roundIndex) { setSupervisorMenuRound(null); return; }
+            const bounds = event.currentTarget.getBoundingClientRect();
+            const width = getSupervisorMenuWidth(roundResults[roundIndex]?.finalCogs.length ?? cogs.length);
+            const margin = 8;
+            const center = bounds.left + bounds.width / 2;
+            const left = Math.max(margin, Math.min(window.innerWidth - margin - width, center - width / 2));
+            const placement: 'above' | 'below' = bounds.top - 12 >= SUPERVISOR_MENU_HEIGHT || bounds.top > window.innerHeight - bounds.bottom ? 'above' : 'below';
+            setSupervisorMenuRound({
+              round: roundIndex,
+              moveId: move?.id ?? lineupSupervisorMoves[0] ?? 'summon',
+              left,
+              top: placement === 'above' ? bounds.top - 12 : bounds.bottom + 12,
+              placement,
+              arrowLeft: center - left - 8,
+            });
+          }}
+          className={`facility-selected-gag relative flex h-10 w-14 cursor-pointer items-center justify-center overflow-hidden rounded border transition-all ${hasAction
+            ? move && blocker && !summons.length ? 'border-white/30 bg-black/50' : 'border-orange-300/60 bg-orange-700'
+            : 'border-dashed border-white/20 bg-black/10 hover:border-white/40'}`}>
+          {supervisorImg && <img src={supervisorImg} alt="" className={`h-full w-full object-cover ${hasAction ? (move && blocker && !summons.length ? 'opacity-40 grayscale' : '') : 'opacity-25 grayscale'}`} />}
+          {hasAction && (
+            <span className="absolute inset-x-0 bottom-0 bg-black/70 text-center text-[8px] font-black uppercase leading-tight text-white">
+              {!move ? 'Summon' : blocker ? 'No effect' : move.id === 'fieldPromotion' ? 'Field Promo' : SUPERVISOR_MOVES[move.id].name}
+            </span>
+          )}
+          {move && summons.length > 0 && (
+            <span className="absolute left-0 top-0 rounded-br bg-violet-700 px-0.5 text-[7px] font-black leading-tight text-white">+{summons.length}</span>
+          )}
+          {isAuto && (
+            <span className="absolute right-0 top-0 rounded-bl bg-sky-700 px-0.5 text-[7px] font-black uppercase leading-tight text-white">Auto</span>
+          )}
+        </button>
+        </HoverTip>
+      </div>
+    );
+  };
+
+  /** The Clerk's summon picker: a level (or none) for each empty or defeated slot. */
+  const summonPickerJsx = (round: number) => {
+    const result = roundResults[round];
+    const slots = result?.summonSlots ?? [];
+    const levels = getSummonLevels(lineupClerk?.id ?? '');
+    const choice = clerkSummons[round];
+    // What each slot gets now: the pick, or the automatic fill.
+    const current = Array.from({ length: COG_SLOTS_PER_ROUND }, (_, slot) =>
+      choice ? choice[slot] ?? 0 : result?.summons.find(summon => summon.slot === slot)?.level ?? 0);
+    // New Cogs join at the end of the lineup, so empty slots fill in order:
+    // an empty slot needs the one before it filled, and clearing one clears those after.
+    const emptySlots = slots.filter(({ occupant }) => !occupant).map(({ slot }) => slot);
+    const setSlotLevel = (slot: number, level: number) =>
+      setRoundSummons(round, current.map((value, idx) => idx === slot ? level
+        : level === 0 && emptySlots.includes(slot) && emptySlots.includes(idx) && idx > slot ? 0 : value));
+    const isSlotLocked = (slot: number) => {
+      const position = emptySlots.indexOf(slot);
+      return position > 0 && !current[emptySlots[position - 1]];
+    };
+    const summonsLeft = Math.max(0, result?.summonsLeft ?? MAX_CLERK_SUMMONS);
+    const clerkDefeated = !!result && !result.finalCogs.some(cog => isOfficeClerkId(cog.id) && !cog.isDead);
+    return (
+      <div className="mt-3 border-t border-white/10 pt-3">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="text-xs font-black text-white">Summons</span>
+          <span className="text-[11px] text-white/50">{summonsLeft} of {MAX_CLERK_SUMMONS} left</span>
+          <HoverTip className="ml-auto" content={{ name: 'Auto', description: 'Fill every open slot at half health' }}>
+          <button type="button" aria-pressed={!choice} onClick={() => setRoundSummons(round, choice ? null : current)}
+            className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${!choice
+              ? 'border-emerald-400 bg-emerald-700 text-white'
+              : 'border-white/10 bg-black/30 text-white/70 hover:bg-black/50'}`}>
+            Auto
+          </button>
+          </HoverTip>
+        </div>
+        {!slots.length ? (
+          <p className="rounded-lg bg-black/30 px-2.5 py-2 text-xs text-white/55">{clerkDefeated ? 'The Clerk is defeated.' : 'No open slots.'}</p>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {slots.map(({ slot, occupant }) => (
+              <div key={slot} className="flex items-center gap-2 rounded-lg bg-black/30 px-2 py-1.5">
+                <div className="min-w-0 flex-1 text-[11px] leading-tight">
+                  <div className="font-black uppercase text-white/45">Cog {slot + 1}</div>
+                  <div className="truncate font-bold text-white/80">{occupant ? `${getCogShortLabel(occupant)} defeated` : 'Empty'}</div>
+                </div>
+                <HoverTip content={isSlotLocked(slot) ? { name: `Fill Cog ${slot} first` } : null}>
+                <div role="radiogroup" aria-label={`Summon into Cog ${slot + 1}`} className="flex overflow-hidden rounded-md border border-white/10">
+                  {[0, ...levels].map(level => (
+                    <button key={level} type="button" role="radio" aria-checked={current[slot] === level} onClick={() => setSlotLevel(slot, level)}
+                      disabled={isSlotLocked(slot) && level > 0}
+                      className={`min-w-10 border-l border-white/10 px-1.5 py-1 text-xs font-bold transition-colors first:border-l-0 ${current[slot] === level
+                        ? 'cursor-pointer bg-amber-600 text-white'
+                        : isSlotLocked(slot) && level > 0 ? 'cursor-not-allowed bg-black/30 text-white/25' : 'cursor-pointer bg-white/10 text-white/70 hover:bg-white/20'}`}>
+                      {level ? `Lv ${level}` : 'None'}
+                    </button>
+                  ))}
+                </div>
+                </HoverTip>
+              </div>
+            ))}
+            {result?.summonBlocker && <p className="text-[11px] text-amber-300">Not all summoned: {result.summonBlocker}.</p>}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const supervisorMenuJsx = supervisorMenuRound && (lineupSupervisorMoves.length > 0 || lineupClerk) ? (() => {
+    const { round, placement } = supervisorMenuRound;
+    // The move whose targets are showing.
+    const openMoveId = supervisorMenuRound.moveId === 'summon' ? null : supervisorMenuRound.moveId;
+    // Cogs as they stand when the supervisor acts: after this round's gags and Remotes.
+    const menuCogs: Cog[] = roundResults[round]?.moveCogs ?? cogs;
+    const startCogs: Cog[] = (round > 0 ? roundResults[round - 1]?.finalCogs : cogs) ?? cogs;
+    const currentMove = getRoundSupervisorMove(round);
+    const blocker = getSupervisorMoveBlocker(round);
+    const supervisorName = lineupSupervisorMoves.length ? SUPERVISOR_MOVES[lineupSupervisorMoves[0]].supervisorName : 'Clerk';
+    const headerImg = lineupSupervisorMoves.length ? getMoveUserImg(lineupSupervisorMoves[0]) : lineupClerkImg;
+    const selectionText = currentMove
+      ? `Selected: ${SUPERVISOR_MOVES[currentMove.id].name} → Cog ${currentMove.targetIdx + 1} (${getCogShortLabel(startCogs[currentMove.targetIdx])})`
+      : 'Selected: none';
+    const openMoveInfo = openMoveId ? SUPERVISOR_MOVES[openMoveId] : null;
+
+    const targetCards = (moveId: SupervisorMoveId) => {
+      const moveInfo = SUPERVISOR_MOVES[moveId];
+      const user = getMoveUser(moveId);
+      const selectedTarget = currentMove?.id === moveId ? currentMove.targetIdx : undefined;
+      return (
+        <div className="flex justify-center gap-2">
+          {menuCogs.map((cog, cogIdx) => {
+            const choice = COG_CHOICES.find(c => c.id === cog.id);
+            const maxHp = cog.simMaxHp ?? getCogMaxHp(cog, menuCogs);
+            const remainingTotal = cog.simRemainingHp ?? (cog.isV2 ? maxHp * 2 : maxHp);
+            const outerHp = cog.isV2 ? Math.max(0, remainingTotal - maxHp) : 0;
+            const innerHp = Math.min(maxHp, remainingTotal);
+            const pInner = (innerHp / maxHp) * 100;
+            const pOuter = (outerHp / maxHp) * 100;
+            const labelStr = choice?.type === 'boss' ? choice.label.split(' ').slice(-1)[0] : `Level ${cog.id}`;
+            const cogImage = choice?.type === 'normal' ? getSkelecogImage(activePreset) : choice?.img;
+            const isSelf = moveInfo.isUser(cog.id);
+            const cannotPromote = moveId === 'promoted' && !getPromotedCogId(cog.id, user?.id ?? '');
+            const isDisabled = isSelf || cannotPromote || !!cog.isDead;
+            const isSelected = selectedTarget === cogIdx;
+            const spawnedSupportStyle = cog.isOfficeSpawnedSupport ? { filter: 'sepia(1) saturate(5.5) hue-rotate(-45deg) brightness(0.92)' } : undefined;
+            const disabledReason = isSelf ? `Can't target itself` : cog.isDead ? (isClubPresident(cog.id) ? 'Off Limits' : 'Defeated') : cannotPromote ? 'Cannot be promoted' : null;
+            return (
+              <HoverTip key={cogIdx} content={disabledReason ? { name: disabledReason } : null}>
+              <button type="button" role="menuitemradio" aria-checked={isSelected} disabled={isDisabled} aria-label={disabledReason ?? `${moveInfo.name} on Cog ${cogIdx + 1}`}
+                onClick={() => setSupervisorMove(round, { id: moveId, targetIdx: cogIdx })}
+                className={`group/target relative flex h-24 w-20 flex-col items-center justify-between overflow-hidden rounded-xl border p-2 transition-all ${isDisabled
+                  ? 'cursor-not-allowed border-white/10 bg-black/80 opacity-20 grayscale'
+                  : isSelected ? 'cursor-pointer border-emerald-500 bg-emerald-500/20 ring-2 ring-amber-400' : 'cursor-pointer border-white/10 bg-black/40 hover:border-emerald-500 hover:bg-emerald-500/20'}`}>
+                {cogImage && <img src={cogImage as string} alt={labelStr} className={`absolute inset-0 h-full w-full object-cover transition-all duration-500 ${isSelected ? 'scale-110 opacity-80' : 'opacity-70'} group-hover/target:scale-110 group-hover/target:opacity-80`} style={spawnedSupportStyle} />}
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
+                <div className="relative z-10 flex flex-col items-center">
+                  <span className="max-w-full truncate text-[11px] font-black text-white/90 drop-shadow-md">{labelStr}</span>
+                </div>
+                <div className="relative z-10 mt-auto flex w-full flex-col gap-1">
+                  <div className="relative h-2 w-full overflow-hidden rounded-full border border-white/10 bg-black/60">
+                    <div className={`absolute bottom-0 left-0 top-0 transition-all duration-300 ${cog.isV2 && outerHp > 0 ? 'bg-fuchsia-500' : getHealthColor(pInner)}`} style={{ width: `${cog.isV2 && outerHp > 0 ? pOuter : pInner}%` }} />
+                  </div>
+                </div>
+              </button>
+              </HoverTip>
+            );
+          })}
+        </div>
+      );
+    };
+
+    return createPortal(
+      <div className="fixed inset-0 z-[2147483647]" onClick={(event) => { event.stopPropagation(); setSupervisorMenuRound(null); }}>
+        <div role="menu" className="gag-calculator-tooltip animate-in fade-in absolute overflow-y-auto rounded-2xl border border-white/10 bg-[#0c3622] p-3 shadow-2xl"
+          style={{
+            width: getSupervisorMenuWidth(menuCogs.length),
+            left: supervisorMenuRound.left,
+            maxHeight: placement === 'above' ? supervisorMenuRound.top - 8 : window.innerHeight - supervisorMenuRound.top - 8,
+            ...(placement === 'above' ? { bottom: window.innerHeight - supervisorMenuRound.top } : { top: supervisorMenuRound.top }),
+          }}
+          onClick={(event) => event.stopPropagation()}>
+          <div className="flex items-center gap-2.5">
+            {headerImg && <img src={headerImg} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-white/10 object-cover" />}
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-black text-white">{supervisorName} · Round {round + 1}</div>
+              <div className={`truncate text-[11px] ${blocker ? 'text-white/50' : 'text-amber-300'}`}>
+                {selectionText}{currentMove && blocker ? ` · no effect: ${blocker}` : ''}
+              </div>
+            </div>
+            <button type="button" aria-label="Close" onClick={() => setSupervisorMenuRound(null)}
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-black/30 text-sm font-black text-white/60 hover:bg-black/50 hover:text-white">×</button>
+          </div>
+          {openMoveInfo && openMoveId && (
+            <div className="mt-3">
+              {lineupSupervisorMoves.length > 1 && (
+                <div role="tablist" className="mb-2 flex gap-1 rounded-lg bg-black/30 p-1">
+                  {lineupSupervisorMoves.map(id => (
+                    <button key={id} type="button" role="tab" aria-selected={id === openMoveId}
+                      onClick={() => setSupervisorMenuRound({ ...supervisorMenuRound, moveId: id })}
+                      className={`relative flex-1 cursor-pointer rounded-md px-2 py-1.5 text-xs font-bold transition-colors ${id === openMoveId
+                        ? 'bg-emerald-700 text-white'
+                        : 'text-white/55 hover:bg-white/10 hover:text-white/80'}`}>
+                      {SUPERVISOR_MOVES[id].name}
+                      {/* The tab holding this round's pick. */}
+                      {currentMove?.id === id && <span aria-label="selected" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-amber-400" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <p className="mb-2 text-[11px] leading-snug text-white/55">
+                {lineupSupervisorMoves.length === 1 && <span className="font-bold text-white">{openMoveInfo.name}: </span>}
+                {describeSupervisorMove(openMoveId, getMoveUser(openMoveId)?.id ?? '')}
+              </p>
+              {targetCards(openMoveId)}
+              <button type="button" onClick={() => setSupervisorMove(round, null)} disabled={!currentMove}
+                className={`mt-2.5 w-full rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors ${currentMove
+                  ? 'cursor-pointer border-white/10 bg-black/30 text-white/80 hover:bg-black/50'
+                  : 'cursor-default border-amber-400 bg-black/30 text-amber-300'}`}>
+                No special move
+              </button>
+            </div>
+          )}
+          {lineupClerk && summonPickerJsx(round)}
+          {placement === 'above'
+            ? <div className="absolute top-full h-0 w-0 border-x-[8px] border-t-[8px] border-x-transparent" style={{ left: supervisorMenuRound.arrowLeft, borderTopColor: '#0c3622' }} />
+            : <div className="absolute bottom-full h-0 w-0 border-x-[8px] border-b-[8px] border-x-transparent" style={{ left: supervisorMenuRound.arrowLeft, borderBottomColor: '#0c3622' }} />}
+        </div>
+      </div>,
+      root,
+    );
+  })() : null;
+
+  const stepperGagInfo = (gag: NonNullable<SelectedGag>) => {
+    const sosInfo = gag.variant === 'sos' ? (SOS_GAGS[gag.trackId] || []).find(s => s.gagIndex === gag.gagIndex) : null;
+    const track = gagTracks.find(t => t.id === gag.trackId);
+    const gagData = getOneLiner(gag) ?? track?.gags[gag.gagIndex];
+    const image = sosInfo ? sosInfo.image : gagData ? staticUrl(`/external/static/assets/gags/${gagData.image}`) : null;
+    if (!image) return null;
+    return { name: sosInfo?.name ?? gagData?.name ?? 'Gag', image, color: track?.color ?? REMOTE_FIRE_COLOR, imageStyle: getGagImageStyle(gag) };
+  };
+  // Every round up to the last one with gags, so Lure and Remotes carrying
+  // through an empty round still show.
+  const stepperRounds = (() => {
+    if (stepperRound === null) return [];
+    const lastUsedRound = Math.max(stepperRound, selectedGagsByRound.reduce((last, _round, idx) => roundHasSteps(idx) ? idx : last, -1));
+    return roundResults.slice(0, lastUsedRound + 1).map((result, roundIndex) => ({ roundIndex, steps: result.steps }));
+  })();
+  const closeStepper = () => setStepperRound(null);
+  const roundStepperJsx = stepperRound !== null && stepperRounds.length ? (
+    <RoundStepper key={stepperRound} rounds={stepperRounds} initialRound={stepperRound}
+      activePreset={activePreset} getHealthColor={getHealthColor} getGagInfo={stepperGagInfo} onClose={closeStepper} />
+  ) : null;
+
   const roundRowHoverProps = (roundIndex: number) => ({
-    onMouseEnter: (event: React.MouseEvent<HTMLElement>) => {
+    'data-round-row': true,
+    onMouseEnter: (event: { currentTarget: HTMLElement }) => {
       if (mobileAccuracy || !selectedGagsByRound[roundIndex].some(Boolean)) return;
       const bounds = event.currentTarget.getBoundingClientRect();
       const cogCount = roundResults[roundIndex]?.finalCogs.length ?? 4;
@@ -1518,7 +2438,180 @@ function CogCalculatorContent() {
     onMouseLeave: () => setRoundDamageTooltip(null),
   });
 
-  const roundDamageTooltipJsx = roundDamageTooltip && !roundAccuracyTooltip && !mobileAccuracy ? (() => {
+  type StatusStats = { finalCogs: Cog[]; cogDamages: number[]; isBullMarketActive: boolean; bullMarketMultiplier: number };
+
+  /** A Cog's status icons in one state of the battle. */
+  const getStatusIcons = (statusCog: Cog | undefined, stats: StatusStats) => {
+    if (!statusCog || statusCog.isDead) return [];
+    const isSupervisor = COG_CHOICES.find(c => c.id === statusCog.id)?.type === 'boss';
+    const hasMintSupervisorAny = cogs.some(c => isMintAuditorId(c.id));
+    const hasForeman = cogs.some(c => isFactoryForeman(c.id));
+    const isAuditor = isMintAuditorId(statusCog.id);
+    const isForeman = isFactoryForeman(statusCog.id);
+    return STATUS_EFFECTS.flatMap(effect => {
+      let isForced = false;
+      if (effect.id === 'isTenure' && (isSupervisor || hasMintSupervisorAny)) isForced = true;
+      if (effect.id === 'isAttentive' && isSupervisor) isForced = true;
+      if (effect.id === 'isOverpaid' && (!isAuditor && hasMintSupervisorAny)) isForced = true;
+      if (effect.id === 'isDefenseUp' && hasForeman && !isForeman && !statusCog.lostDefenseUp) isForced = true;
+
+      let activeLocal = !!(statusCog as any)[effect.id] || isForced;
+      let badgeValue: string | number | undefined = undefined;
+      if (effect.id === 'isAttentive' && statusCog.attentiveRounds) { activeLocal = true; badgeValue = statusCog.attentiveRounds; }
+      if (effect.id === 'isLured' && activeLocal && statusCog.lureDuration !== undefined) badgeValue = statusCog.lureDuration;
+      if ((effect.id === 'isRemoteDmg' || effect.id === 'isRemoteHeal') && activeLocal && statusCog.remote?.roundsLeft !== undefined) badgeValue = statusCog.remote.roundsLeft;
+
+      // Every Defense Down source adds up in the simulation, so the tooltip lists them all.
+      const defenseDownSources: Array<{ label: string; percent: number }> = [];
+      if (effect.id === 'isDefenseDown') {
+        const deadCogsCount = stats.finalCogs.filter((c: Cog, i: number) => {
+          const mHp = c.simMaxHp ?? getCogMaxHp(c, stats.finalCogs);
+          return (c.isV2 ? mHp * 2 : mHp) <= (stats.cogDamages[i] || 0);
+        }).length;
+        const stacks = isClubPresident(statusCog.id) ? deadCogsCount : statusCog.isDefenseDown ? 3 : 0;
+        if (stacks) defenseDownSources.push({ label: 'Defense Down', percent: Math.round((DEFENSE_DOWN_MULTIPLIERS[stacks] ?? stacks * 0.2) * 100) });
+        if (stats.isBullMarketActive) defenseDownSources.push({ label: 'Bull Market', percent: Math.round(stats.bullMarketMultiplier * 100) });
+        if (statusCog.isFiredUp) defenseDownSources.push({ label: 'Fired Up', percent: FIELD_PROMOTION_DEFENSE_DOWN * 100 });
+        activeLocal = defenseDownSources.length > 0;
+        badgeValue = isClubPresident(statusCog.id) && stacks ? stacks : undefined;
+      }
+      if (!activeLocal) return [];
+
+      let statusTitle = effect.label;
+      if (effect.id === 'isTenure') statusTitle = 'Tenure: Immune to Pink Slips and Remotes';
+      if (effect.id === 'isAttentive') statusTitle = 'Attentive: Lure Reduced to 1 Round';
+      if (effect.id === 'isAttentive' && statusCog.attentiveRounds && !isSupervisor) statusTitle = `Attentive: ${plural(statusCog.attentiveRounds, 'round')} left`;
+      if (effect.id === 'isDefenseUp') statusTitle = 'Defense Up: 25%';
+      if (effect.id === 'isDefenseDown') {
+        const total = defenseDownSources.reduce((sum, source) => sum + source.percent, 0);
+        statusTitle = defenseDownSources.length === 1
+          ? (defenseDownSources[0].label === 'Defense Down' ? `Defense Down: ${total}%` : `${defenseDownSources[0].label}: Defense Down ${total}%`)
+          : `Defense Down ${total}%: ${defenseDownSources.map(source => `${source.label} ${source.percent}%`).join(' + ')}`;
+      }
+      if (effect.id === 'isLured' && statusCog.lureDuration !== undefined) statusTitle = `Lured: ${statusCog.lureDuration} Turns Remaining`;
+      if ((effect.id === 'isRemoteDmg' || effect.id === 'isRemoteHeal') && statusCog.remote) {
+        const r = statusCog.remote;
+        statusTitle = `${r.stars ? `${r.stars} Star ` : ''}${r.isHeal ? 'Heal' : 'Damage'} Remote - ${r.roundsLeft} round${r.roundsLeft === 1 ? '' : 's'} remaining`;
+      }
+      if (effect.id === 'isOverpaid') statusTitle = `Overpaid: +${cogs.some(c => c.id === 'mint_bullion') ? '200' : '150'} Max HP`;
+      if (effect.id === 'isImmunity') statusTitle = 'Immunity: Clerk cannot be damaged until another cog is defeated';
+
+      return [{ signature: `${effect.id}|${badgeValue ?? ''}|${statusTitle}`, node: (
+        <HoverTip key={effect.id} className="relative flex items-center justify-center" style={{ filter: `drop-shadow(0 0 4px ${effect.shadow})` }} content={tipFromText(statusTitle)}>
+          <img src={getExtensionImageUrl(`images/statuses/${effect.icon}`)} alt={effect.label} className="h-5 w-5 object-contain" style={effect.id === 'isImmunity' ? { filter: 'hue-rotate(-60deg) saturate(1) brightness(1.5)' } : undefined} />
+          {badgeValue !== undefined && (
+            <div className={`absolute -right-1.5 -top-1.5 z-10 flex h-3 min-w-[12px] items-center justify-center rounded-full border border-black/20 px-1 text-[8px] font-black text-white shadow-sm ${effect.id === 'isDefenseDown' ? 'bg-red-500' : 'bg-emerald-500'}`}>
+              {badgeValue}
+            </div>
+          )}
+        </HoverTip>
+      ) }];
+    });
+  };
+
+  // Statuses as the active round starts (the round before's end) and as it ends
+  // (what the next round starts with, so Bull Market reflects this round's kills).
+  const roundStartStatusStats: StatusStats = {
+    ...(startOfRoundStats ?? { finalCogs: cogs, cogDamages: cogs.map(() => 0) }),
+    isBullMarketActive: activeStats.isBullMarketActive,
+    bullMarketMultiplier: activeStats.bullMarketMultiplier,
+  };
+  const nextRoundStats = roundResults[activeRound + 1];
+  const roundEndStatusStats: StatusStats = {
+    ...activeStats,
+    isBullMarketActive: nextRoundStats?.isBullMarketActive ?? activeStats.isBullMarketActive,
+    bullMarketMultiplier: nextRoundStats?.bullMarketMultiplier ?? activeStats.bullMarketMultiplier,
+  };
+
+  /** Round-start statuses → round-end statuses, on one line; just once when nothing changed. */
+  const statusRowsJsx = (idx: number) => {
+    const empty = <span className="text-[10px] text-white/20">–</span>;
+    const startStatuses = getStatusIcons(roundStartStatusStats.finalCogs[idx], roundStartStatusStats);
+    const endStatuses = getStatusIcons(roundEndStatusStats.finalCogs[idx], roundEndStatusStats);
+    const startIcons = startStatuses.map(status => status.node);
+    const endIcons = endStatuses.map(status => status.node);
+    const isUnchanged = startStatuses.map(status => status.signature).join() === endStatuses.map(status => status.signature).join();
+    if (isUnchanged) {
+      return (
+        <div className="flex min-h-6 flex-wrap items-center justify-center gap-2 px-1">
+          {endIcons.length ? endIcons : empty}
+        </div>
+      );
+    }
+    return (
+      <div className="flex min-h-6 flex-wrap items-center justify-center gap-2 px-1">
+        <div className="flex flex-wrap items-center gap-2">{startIcons.length ? startIcons : empty}</div>
+        <span aria-label="then" className="text-xs font-black text-white/35">→</span>
+        <div className="flex flex-wrap items-center gap-2">{endIcons.length ? endIcons : empty}</div>
+      </div>
+    );
+  };
+
+  const changeOneLinerOverrides = (next: OneLinerOverrides) => {
+    applyOneLinerOverrides(next);
+    storeOneLinerOverrides(next);
+    setOneLinerOverrides(next);
+  };
+  const changeOneLinerOrderLevel = (level: number) => {
+    setOneLinerOrderLevel(level);
+    storeOneLinerOrderLevel(level);
+    setOneLinerOrderLevelState(level);
+  };
+  const changeLureBoostsTrap = (enabled: boolean) => {
+    setLureBoostsTrap(enabled);
+    storeLureBoostsTrap(enabled);
+    setLureBoostsTrapState(enabled);
+  };
+  const oneLinersModified = Object.values(oneLinerOverrides).some((stats) => Object.keys(stats).length > 0)
+    || oneLinerOrderLevel !== DEFAULT_ONE_LINER_ORDER_LEVEL
+    || lureBoostsTrap;
+  const changeOneLinersShown = (shown: boolean) => {
+    storeOneLinersShown(shown);
+    setOneLinersShown(shown);
+    if (shown) setOneLinerRevealKey((key) => key + 1);
+  };
+  const oneLinerSettingsLink = !oneLinersShown ? (
+    <button type="button" onClick={(e) => { e.stopPropagation(); changeOneLinersShown(true); }}
+      aria-label="Show One-Liners"
+      title="Show the unreleased one-liner gags"
+      className="group -my-2 flex shrink-0 cursor-pointer items-center gap-2 text-[11px] font-black uppercase tracking-wide text-emerald-200 transition-colors hover:text-white">
+      <img src={staticUrl('/external/static/assets/gags/oneliner/one_liners.webp')} alt="" className="h-10 w-10 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] transition-transform group-hover:scale-110 group-active:scale-95" />
+      Show One-Liners
+    </button>
+  ) : (
+    <button type="button" onClick={(e) => { e.stopPropagation(); setOneLinerSettingsOpen(true); }}
+      aria-label={`Customize One-Liners${oneLinersModified ? ' (modified)' : ''}`}
+      title={oneLinersModified ? 'One-liner stats are customized' : 'Customize one-liner stats'}
+      className={`relative -my-1 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-black uppercase text-white transition-colors ${oneLinersModified
+        ? 'bg-amber-700 hover:bg-amber-600'
+        : 'bg-emerald-700 hover:bg-emerald-600'}`}>
+      <svg aria-hidden="true" width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+        <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
+        <circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" />
+      </svg>
+      Customize One-Liners
+      {oneLinersModified && <span aria-hidden="true" className="text-amber-100">· Modified</span>}
+    </button>
+  );
+  const oneLinerSettingsJsx = oneLinerSettingsOpen
+    ? <OneLinerSettings overrides={oneLinerOverrides} onChange={changeOneLinerOverrides} onClose={() => setOneLinerSettingsOpen(false)}
+        orderLevel={oneLinerOrderLevel} onOrderLevelChange={changeOneLinerOrderLevel}
+        lureBoostsTrap={lureBoostsTrap} onLureBoostsTrapChange={changeLureBoostsTrap}
+        onHide={() => { changeOneLinersShown(false); setOneLinerSettingsOpen(false); setActivePopup(null); }} />
+    : null;
+
+  /** Cogs already defeated when round `roundIdx` starts; one-liner splash skips them. */
+  const isDeadAtRoundStart = (roundIdx: number) => (cogIdx: number) =>
+    !!(roundIdx > 0 && roundResults[roundIdx - 1]?.finalCogs[cogIdx]?.isDead);
+
+  // Each track's one-liner button, popping in one track after another on reveal.
+  const oneLinerPop = (trackIdx: number, content: ReactNode) => (
+    <div key={oneLinerRevealKey} className={oneLinerRevealKey ? 'one-liner-pop' : undefined} style={oneLinerRevealKey ? { animationDelay: `${120 + trackIdx * 45}ms` } : undefined}>
+      {content}
+    </div>
+  );
+
+  const roundDamageTooltipJsx =roundDamageTooltip && !roundAccuracyTooltip && !mobileAccuracy ? (() => {
     const roundIndex = roundDamageTooltip.round;
     const result = roundResults[roundIndex];
     const startCogs = roundIndex === 0 ? cogs : roundResults[roundIndex - 1].finalCogs;
@@ -1571,7 +2664,7 @@ function CogCalculatorContent() {
                 <div className={`relative aspect-square w-full overflow-hidden rounded-lg border border-white/10 bg-black/40 ${cog.isDead ? 'grayscale opacity-40' : ''}`}>
                   {cog.isDead && (
                     <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/40">
-                      <span className="text-xs font-black uppercase tracking-tighter text-red-500 [text-shadow:_0_1px_4px_rgb(0_0_0_/_100%)]">Defeated</span>
+                      <span className={`text-xs font-black uppercase tracking-tighter ${isClubPresident(cog.id) ? 'text-amber-400' : 'text-red-500'} [text-shadow:_0_1px_4px_rgb(0_0_0_/_100%)]`}>{isClubPresident(cog.id) ? 'Off Limits' : 'Defeated'}</span>
                     </div>
                   )}
                   {cogImage && <img src={cogImage as string} alt={name} className="absolute inset-0 h-full w-full object-cover" style={cog.isOfficeSpawnedSupport ? { filter: 'sepia(1) saturate(5.5) hue-rotate(-45deg) brightness(0.92)' } : undefined} />}
@@ -1628,7 +2721,7 @@ function CogCalculatorContent() {
                   {entry.specialRule ? (entry.trackId !== 'trap' ? <div className="pl-2">{entry.specialRule}</div> : null) : <div className="pl-2">
                     <div>Base accuracy: {entry.baseAccuracy}%</div>
                     {entry.organicBonus > 0 && <div>Organic bonus: +{entry.organicBonus}%{entry.baseAccuracy + entry.organicBonus > MAX_TOON_ACCURACY ? ' (base capped at 95%)' : ''}</div>}
-                    <div>Estimated effective evasion: {MAX_TRACK_EXP_BONUS - entry.defense > 0 ? '+' : ''}{MAX_TRACK_EXP_BONUS - entry.defense}%</div>
+                    <div>Effective evasion: {MAX_TRACK_EXP_BONUS - entry.defense > 0 ? '+' : ''}{MAX_TRACK_EXP_BONUS - entry.defense}%</div>
                     {entry.trapPlacementBonus > 0 && <div>Trap Bonus: +{entry.trapPlacementBonus}%</div>}
                     {entry.lureBonus > 0 && <div>Multi-Lure Bonus: +{entry.lureBonus}%</div>}
                     {entry.luredRatio > 0 && <div>Lured Ratio Bonus: +{formatAccuracy(entry.luredRatio)}%</div>}
@@ -1649,7 +2742,11 @@ function CogCalculatorContent() {
   </> : null;
 
   return (
-    <div data-calculator-layout className="cog-calculator-container grid grid-cols-[minmax(280px,30fr)_minmax(0,70fr)] gap-3 h-full overflow-visible" onClick={() => { setActivePopup(null); setActiveCogSlot(null); setPresetMenuOpen(false); }}>
+    // The rounds column never gets narrower than its rows, which grow a supervisor cell for facility lineups.
+    <div data-calculator-layout className="cog-calculator-container grid grid-cols-[minmax(max-content,30fr)_minmax(0,70fr)] gap-3 h-full overflow-visible" onClick={() => { setActivePopup(null); setActiveCogSlot(null); setPresetMenuOpen(false); setSupervisorMenuRound(null); }}>
+      {oneLinerSettingsJsx}
+      {roundStepperJsx}
+      {supervisorMenuJsx}
       {/* Left Panel: Selected Gags (Rounds) */}
       <div className="facility-rounds bg-[#082416] rounded-xl p-3 flex flex-col gap-2 border border-white/5 shadow-inner min-h-[540px] overflow-hidden">
         <div className="flex items-center justify-between mb-1 flex-shrink-0">
@@ -1667,6 +2764,8 @@ function CogCalculatorContent() {
                 [null, null, null, null],
                 [null, null, null, null],
               ]);
+              setSupervisorMoves(getDefaultSupervisorMoves());
+              setClerkSummons(getDefaultSummons());
               setActiveRound(0);
               setActiveGagSlot(0);
             }}
@@ -1703,13 +2802,14 @@ function CogCalculatorContent() {
                     onClick={event => { event.stopPropagation(); showRoundAccuracy(rIdx, event.currentTarget); }}
                   >{formatAccuracy(roundAccuracyResults[rIdx].total)}%</button>
                 )}
+                {roundStepperButton(rIdx)}
               </div>
               <div className="flex-1 flex gap-1 justify-center">
                 {selectedGagsByRound[rIdx].map((gag, gIdx) => {
                   const track = gag ? gagTracks.find(t => t.id === gag.trackId) : null;
-                  const gagData = track ? track.gags[gag!.gagIndex] : null;
+                  const gagData = track ? getOneLiner(gag) ?? track.gags[gag!.gagIndex] : null;
                   const sosInfo = gag?.variant === 'sos' ? (SOS_GAGS[gag!.trackId] || []).find(s => s.gagIndex === gag!.gagIndex) : null;
-                  const imgSrc = sosInfo ? sosInfo.image : (gagData ? `https://toonhq.org/static/assets/gags/${gagData.image}` : null);
+                  const imgSrc = sosInfo ? sosInfo.image : (gagData ? staticUrl(`/external/static/assets/gags/${gagData.image}`) : null);
                   const isSlotActive = activeRound === rIdx && activeGagSlot === gIdx;
 
                   return (
@@ -1718,7 +2818,7 @@ function CogCalculatorContent() {
                         {/* Target visualization (X and -) */}
                         <div className="flex gap-0.5 h-2.5 items-center">
                           {[0, 1, 2, 3].map(cIdx => {
-                            const isTargeted = gag ? (gag.target === 'all' || gag.targetIdx === cIdx) : false;
+                            const isTargeted = gagHitsCog(gag, cIdx, 4, isDeadAtRoundStart(rIdx));
 
                             return (
                               <span key={cIdx} className={`text-[8px] font-black w-1.5 text-center transition-colors ${gag ? 'text-emerald-400' : 'text-white/10'}`}>
@@ -1745,7 +2845,7 @@ function CogCalculatorContent() {
                       >
                         {imgSrc ? (
                           <>
-                            {sosInfo && !sosInfo.isInstaKill ? <SosCardImage src={imgSrc} alt={sosInfo.name} /> : <img src={imgSrc} alt={sosInfo?.name ?? gagData?.name ?? "Gag"} className="w-9 h-9 object-contain" />}
+                            {sosInfo && !sosInfo.isInstaKill ? <SosCardImage src={imgSrc} alt={sosInfo.name} /> : <img src={imgSrc} alt={sosInfo?.name ?? gagData?.name ?? "Gag"} className="w-9 h-9 object-contain" style={getGagImageStyle(gag)} />}
                             {gag?.variant === 'organic' && (
                               <img
                                 src="https://toonhq.org/static/assets/gags/ttr/organic.webp"
@@ -1763,6 +2863,7 @@ function CogCalculatorContent() {
                   );
                 })}
               </div>
+              {supervisorMoveCell(rIdx)}
             </div>
           ))}
         </div>
@@ -1788,7 +2889,7 @@ function CogCalculatorContent() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setCogs(DEFAULT_COGS.map(c => ({ ...c })));
+                        changeLineup(DEFAULT_COGS.map(c => ({ ...c })));
                         setActivePreset(null);
                         setPresetMenuOpen(false);
                       }}
@@ -1805,7 +2906,7 @@ function CogCalculatorContent() {
                           key={i}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setCogs(preset.cogs.map(c => ({ id: c.id, isTrapped: false, isLured: false, isV2: c.isV2 })));
+                            if (activePreset !== preset.name) changeLineup(preset.cogs.map(c => ({ id: c.id, isTrapped: false, isLured: false, isV2: c.isV2 })));
                             setActivePreset(preset.name);
                             setPresetMenuOpen(false);
                           }}
@@ -1847,14 +2948,14 @@ function CogCalculatorContent() {
 
               return (
                 <div key={idx} className="flex flex-col gap-1">
-                  <div className="relative group">
+                  <HoverTip className="relative group" content={activePreset ? PRESET_LOCKED_TIP : null}>
                     <button
-                      onClick={(e) => { e.stopPropagation(); setActiveCogSlot(activeCogSlot === idx ? null : idx); }}
-                      className={`w-full aspect-square relative rounded-xl border border-white/10 bg-black/40 overflow-hidden cursor-pointer hover:border-emerald-400/50 hover:shadow-[0_0_15px_rgba(52,211,153,0.2)] transition-all group p-0 m-0 ${finalCog.isDead ? 'grayscale opacity-40' : ''}`}
+                      onClick={(e) => { e.stopPropagation(); if (!activePreset) setActiveCogSlot(activeCogSlot === idx ? null : idx); }}
+                      className={`w-full aspect-square relative rounded-xl border border-white/10 bg-black/40 overflow-hidden transition-all group p-0 m-0 ${activePreset ? 'cursor-default' : 'cursor-pointer hover:border-emerald-400/50 hover:shadow-[0_0_15px_rgba(52,211,153,0.2)]'} ${finalCog.isDead ? 'grayscale opacity-40' : ''}`}
                     >
                       {finalCog.isDead && (
                         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/40">
-                          <span className="text-red-500 font-black text-xs uppercase tracking-tighter shadow-black drop-shadow-lg [text-shadow:_0_1px_4px_rgb(0_0_0_/_100%)]">Defeated</span>
+                          <span className={`${isClubPresident(finalCog.id) ? 'text-amber-400' : 'text-red-500'} font-black text-xs uppercase tracking-tighter shadow-black drop-shadow-lg [text-shadow:_0_1px_4px_rgb(0_0_0_/_100%)]`}>{isClubPresident(finalCog.id) ? 'Off Limits' : 'Defeated'}</span>
                         </div>
                       )}
                       {(() => {
@@ -1895,7 +2996,7 @@ function CogCalculatorContent() {
                           <div
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setCogs((current) => current.map((entry, entryIndex) => entryIndex === idx
+                                changeLineup((current) => current.map((entry, entryIndex) => entryIndex === idx
                                   ? { ...withoutCogSimulationState(entry), isV2: !entry.isV2 }
                                   : entry));
                               }}
@@ -1911,7 +3012,7 @@ function CogCalculatorContent() {
                                   {COG_CHOICES.filter(c => c.type === 'normal').map(c => (
                                     <button
                                       key={c.id}
-                                      onClick={(e) => { e.stopPropagation(); setCogs((current) => current.map((entry, entryIndex) => entryIndex === idx ? { ...withoutCogSimulationState(entry), id: c.id } : entry)); setActiveCogSlot(null); }}
+                                      onClick={(e) => { e.stopPropagation(); changeLineup((current) => current.map((entry, entryIndex) => entryIndex === idx ? { ...withoutCogSimulationState(entry), id: c.id } : entry)); setActiveCogSlot(null); }}
                                       className={`relative w-9 h-9 rounded-md border flex items-center justify-center text-xs font-black transition-all cursor-pointer overflow-hidden ${cog.id === c.id ? 'bg-emerald-500/30 border-emerald-400 text-emerald-100 shadow-[0_0_10px_rgba(52,211,153,0.3)]' : 'bg-black/30 border-white/5 text-white/60 hover:bg-black/50 hover:text-white'}`}
                                     >
                               <img src={c.img as string} className="absolute inset-0 w-full h-full object-cover opacity-20 group-hover:opacity-40 transition-opacity" />
@@ -1981,7 +3082,7 @@ function CogCalculatorContent() {
                         */}
                       </div>
                     )}
-                  </div>
+                  </HoverTip>
                   <div className="bg-black/20 border border-white/5 rounded-lg p-1.5 flex flex-col gap-1.5">
                     <div className="h-8 w-full bg-white/5 rounded-md overflow-hidden relative">
                       <div
@@ -1997,102 +3098,8 @@ function CogCalculatorContent() {
                         </span>
                       </div>
                     </div>
-                    {/* Status Indicators Area */}
-                    <div className="flex flex-col items-center justify-center text-center">
-                      <div className="flex flex-wrap gap-2 min-h-6 items-center justify-center px-1">
-                        {STATUS_EFFECTS.map(effect => {
-                          const isSupervisor = COG_CHOICES.find(c => c.id === finalCog.id)?.type === 'boss';
-                          const hasMintSupervisorAny = cogs.some(c => c.id === 'mint_coin' || c.id === 'mint_bullion');
-                          const hasForeman = cogs.some(c => c.id === 'factory_scrap' || c.id === 'factory_steel');
-                          const isAuditor = finalCog.id === 'mint_coin' || finalCog.id === 'mint_bullion';
-                          const isForeman = finalCog.id === 'factory_scrap' || finalCog.id === 'factory_steel';
-
-                          let isForced = false;
-                          if (effect.id === 'isTenure' && (isSupervisor || hasMintSupervisorAny)) isForced = true;
-                          if (effect.id === 'isAttentive' && isSupervisor) isForced = true;
-                          if (effect.id === 'isOverpaid' && (!isAuditor && hasMintSupervisorAny)) isForced = true;
-                          if (effect.id === 'isDefenseUp' && hasForeman && !isForeman) isForced = true;
-
-                          let activeLocal = !!(finalCog as any)[effect.id] || isForced;
-
-                          let badgeValue: string | number | undefined = undefined;
-                          if (effect.id === 'isLured' && activeLocal && finalCog.lureDuration !== undefined) {
-                            badgeValue = finalCog.lureDuration;
-                          }
-
-                          if ((effect.id === 'isRemoteDmg' || effect.id === 'isRemoteHeal') && activeLocal && finalCog.remote?.roundsLeft !== undefined) {
-                            badgeValue = finalCog.remote.roundsLeft;
-                          }
-
-                          let currentDefenseDownStacks = 0;
-                          if (effect.id === 'isDefenseDown') {
-                            const isPresident = finalCog.id === 'golf_fairway' || finalCog.id === 'golf_fringe';
-                            const deadCogsCount = activeStats.finalCogs.filter((c: Cog, i: number) => {
-                              const maxHp = c.simMaxHp ?? getCogMaxHp(c, activeStats.finalCogs);
-                              const cdmg = activeStats.cogDamages[i] || 0;
-                              return (c.isV2 ? maxHp * 2 : maxHp) <= cdmg;
-                            }).length;
-
-                            if (activeStats.isBullMarketActive) {
-                              activeLocal = true;
-                              badgeValue = undefined;
-                            } else if (isPresident && deadCogsCount > 0) {
-                              activeLocal = true;
-                              currentDefenseDownStacks = deadCogsCount;
-                              badgeValue = deadCogsCount;
-                            } else if (activeLocal) {
-                              currentDefenseDownStacks = 3;
-                              badgeValue = 1;
-                            }
-                          }
-
-                          // Dynamic Title logic
-                          let statusTitle = effect.label;
-                          if (effect.id === 'isTenure' && activeLocal) statusTitle = 'Tenure: Immune to Pink Slips and Remotes';
-                          if (effect.id === 'isAttentive' && activeLocal) statusTitle = 'Attentive: Lure Reduced to 1 Round';
-                          if (effect.id === 'isDefenseUp' && activeLocal) statusTitle = 'Defense Up: 25%';
-                          if (effect.id === 'isDefenseDown' && activeLocal) {
-                            if (activeStats.isBullMarketActive) statusTitle = `Bull Market: Defense Down ${activeStats.bullMarketMultiplier * 100}%`;
-                            else statusTitle = `Defense Down: ${currentDefenseDownStacks * 20}%`;
-                          }
-                          if (effect.id === 'isLured' && activeLocal && finalCog.lureDuration !== undefined) statusTitle = `Lured: ${finalCog.lureDuration} Turns Remaining`;
-                          if ((effect.id === 'isRemoteDmg' || effect.id === 'isRemoteHeal') && activeLocal && finalCog.remote) {
-                            const r = finalCog.remote;
-                            const starStr = r.stars ? `${r.stars} Star ` : '';
-                            const typeStr = r.isHeal ? 'Heal' : 'Damage';
-                            statusTitle = `${starStr}${typeStr} Remote - ${r.roundsLeft} round${r.roundsLeft === 1 ? '' : 's'} remaining`;
-                          }
-                          if (effect.id === 'isOverpaid' && activeLocal) {
-                            const hasBullionAny = cogs.some(c => c.id === 'mint_bullion');
-                            statusTitle = `Overpaid: +${hasBullionAny ? '200' : '150'} Max HP`;
-                          }
-                          if (effect.id === 'isImmunity' && activeLocal) {
-                            statusTitle = 'Immunity: Clerk cannot be damaged until another cog is defeated';
-                          }
-
-                          return (
-                            <div
-                              key={effect.id}
-                              className={`transition-all relative flex items-center justify-center ${activeLocal ? 'opacity-100' : 'hidden'}`}
-                              style={activeLocal ? { filter: `drop-shadow(0 0 4px ${effect.shadow})` } : {}}
-                              title={statusTitle}
-                            >
-                              <img
-                                src={getExtensionImageUrl(`images/statuses/${effect.icon}`)}
-                                alt={effect.label}
-                                className="w-5 h-5 object-contain"
-                                style={effect.id === 'isImmunity' ? { filter: 'hue-rotate(-60deg) saturate(1) brightness(1.5)' } : undefined}
-                              />
-                              {badgeValue !== undefined && (
-                                <div className={`absolute -top-1.5 -right-1.5 text-[8px] font-black text-white px-1 rounded-full border border-black/20 shadow-sm z-10 min-w-[12px] h-3 flex items-center justify-center ${effect.id === 'isDefenseDown' ? 'bg-red-500' : 'bg-emerald-500'}`}>
-                                  {badgeValue}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    {/* Status Indicators Area: round start, then round end */}
+                    {statusRowsJsx(idx)}
                   </div>
                 </div>
               );
@@ -2102,7 +3109,10 @@ function CogCalculatorContent() {
 
         {/* Gag Picker Panel (Now at the bottom) */}
         <div className="facility-picker flex flex-col gap-2 bg-black/40 rounded-xl p-3 h-fit">
-          <div className="text-base font-bold text-white px-2 mb-1">Gag Picker (Round {activeRound + 1})</div>
+          <div className="flex items-center justify-between gap-2 px-2 mb-1">
+            <div className="text-base font-bold text-white">Gag Picker (Round {activeRound + 1})</div>
+            {oneLinerSettingsLink}
+          </div>
           <div className="bg-black/20 rounded-lg p-4 border border-white/5 gag-picker-container overflow-x-auto">
             <div className="mx-auto flex w-max min-w-max gap-1 items-start">
               {/* Column 1: Gags */}
@@ -2112,7 +3122,18 @@ function CogCalculatorContent() {
                 ))}
               </div>
 
-              {/* Column 2: SOS */}
+              {/* Column 2: One-liners */}
+              <div className="one-liner-reveal" data-shown={oneLinersShown} inert={!oneLinersShown}>
+                <div className="one-liner-cell flex flex-col gap-1" data-shown={oneLinersShown}>
+                  {gagTracks.map((track, trackIdx) => (
+                    <div key={track.id}>
+                      {oneLinerPop(trackIdx, <GagTrackRow track={track} mode="oneliner" onSelectGag={handleSelectGag} cogs={selectionCogs} activePreset={activePreset} cogDamages={selectionDamages} getHealthColor={getHealthColor} activePopup={activePopup} setActivePopup={setActivePopup} currentRoundGags={selectedGagsByRound[activeRound]} />)}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Column 3: SOS */}
               <div className="flex flex-col gap-1">
                 {gagTracks.map(track => track.id === 'throw' ? (
                   <div key={track.id} className="flex gap-1">

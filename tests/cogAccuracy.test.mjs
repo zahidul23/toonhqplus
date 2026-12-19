@@ -231,7 +231,50 @@ test('mixed single/group track keeps the single-target roll as its source', () =
   assert.equal(result.factors.length, 1);
 });
 
+test('a single Drop on a lured Cog makes the group Drop SOS miss every Cog', () => {
+  const [round] = decodeCogRoundsFromSearch('25a6b6b5', '1155', 4);
+  const result = calculateRoundAccuracy(round, [cog('11'), cog('12'), cog('13'), cog('14')]);
+  for (const cogIndex of [0, 1, 2, 3]) assert.equal(entry(result, cogIndex, 'drop').accuracy, 0, `Cog ${cogIndex + 1}`);
+  assert.equal(result.total, 0);
+});
+
+test('a Drop SOS follows the last single Drop in game order', () => {
+  const cogs = [cog('20', { isLured: true }), cog(), cog(), cog()];
+  const dropAccuracies = (round) => {
+    const result = calculateRoundAccuracy(round, cogs);
+    return [0, 1, 2, 3].map((cogIndex) => entry(result, cogIndex, 'drop').accuracy);
+  };
+  const sos = gag('drop', 5, 'all', 'sos');
+  // Piano (level 6) on the lured Cog lands after the Safe (level 5).
+  assert.deepEqual(dropAccuracies([gag('drop', 5, 0), gag('drop', 4, 1), sos]), [0, 100, 0, 0]);
+  // Same level: the rightmost slot goes first, so the leftmost Piano is last.
+  assert.deepEqual(dropAccuracies([gag('drop', 5, 1), gag('drop', 5, 0), sos]), [0, 100, 100, 100]);
+  assert.deepEqual(dropAccuracies([gag('drop', 5, 0), gag('drop', 5, 1), sos]), [0, 100, 0, 0]);
+  assert.match(entry(calculateRoundAccuracy([gag('drop', 5, 0), gag('drop', 5, 1), sos], cogs), 2, 'drop').specialRule, /last single-target Drop/);
+});
+
+test('a Drop SOS still misses a lured Cog without dragging down the other Cogs', () => {
+  const cogs = [cog(), cog(), cog(), cog('20', { isLured: true })];
+  const sosOnly = calculateRoundAccuracy([gag('drop', 5, 'all', 'sos')], cogs);
+  assert.deepEqual([0, 1, 2, 3].map((cogIndex) => entry(sosOnly, cogIndex, 'drop').accuracy), [100, 100, 100, 0]);
+  assert.equal(sosOnly.total, 100);
+
+  const allLured = calculateRoundAccuracy([gag('drop', 5, 'all', 'sos')], cogs.map(() => cog('20', { isLured: true })));
+  assert.equal(allLured.total, 0);
+});
+
 test('SOS gags always hit', () => {
   const result = calculateRoundAccuracy([gag('drop', 5, 0, 'sos')], [cog('20')]);
   assert.equal(entry(result, 0, 'drop').accuracy, 100);
+});
+
+test('Supervisors use their easy- and hard-mode tgtDef', () => {
+  const expected = {
+    factory_scrap: 35, factory_steel: 50, mint_coin: 35, mint_bullion: 50,
+    office_junior: 40, office_senior: 55, golf_fairway: 30, golf_fringe: 45,
+  };
+  for (const [id, defense] of Object.entries(expected)) {
+    const result = calculateRoundAccuracy([gag('throw', 4, 0)], [cog(id)]);
+    assert.equal(entry(result, 0, 'throw').defense, defense, id);
+  }
 });

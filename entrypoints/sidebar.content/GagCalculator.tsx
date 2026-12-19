@@ -18,10 +18,12 @@ import { GagButton, SosStars, SosCardImage } from './components/GagButton';
 import { staticUrl } from './calculatorAssets';
 import { AccuracyDetails, useMobileAccuracy } from './components/AccuracyDetails';
 import { calculateGagAccuracy, getGagBaseAccuracy } from './gagAccuracy';
+import { ONE_LINER_GAG_INDEX, ONE_LINERS, getGagImageStyle, getOneLinerTooltip } from './oneLiners';
+import type { OneLiner } from './oneLiners';
 
 const TRACK_IDS = ['trap', 'lure', 'sound', 'throw', 'squirt', 'drop'] as const;
 type TrackId = (typeof TRACK_IDS)[number];
-type Variant = 'base' | 'organic' | 'sos';
+type Variant = 'base' | 'organic' | 'sos' | 'oneliner';
 type TooltipAlign = 'left' | 'center' | 'right';
 
 type Track = {
@@ -60,6 +62,8 @@ const TRACK_BASE_ACCURACY: Record<TrackId, readonly number[]> = {
 };
 
 const MAX_TOON_ACCURACY = 95;
+// One-liners are unreleased; flip this to show their picker column.
+const SHOW_ONE_LINERS = false;
 
 const tracks = (gagsConfig as Track[]).filter((track) => TRACK_IDS.includes(track.id));
 const SAVED_GAGS_KEY = 'toonhqplus:gag-calculator:selected-gags';
@@ -122,7 +126,7 @@ function AccuracyBreakdownTooltip({ breakdown, position, id, onClose }: {
 
   const content = <>
       <div className="mb-1.5 text-xs font-black text-white">
-        Level {breakdown.cogLevel} Cog ({breakdown.cogLevel > 12 ? 'estimated ' : ''}{breakdown.cogDefense} evasion)
+        Level {breakdown.cogLevel} Cog ({breakdown.cogDefense} evasion)
       </div>
       {breakdown.breakdown.map((entry) => (
         <div key={entry.trackId} className="mb-1.5 text-[11px] font-black tabular-nums last:mb-0" style={{ color: getTrackColor(entry.trackId) }}>
@@ -224,6 +228,25 @@ function SosChoice({ gag, track, gagIndex, onSelect, disabled = false }: {
     onClick={() => onSelect({ trackId: track.id, gagIndex, variant: 'sos', name: gag.name,
       image: gag.image, color: track.color, damage: gag.damage, stars: gag.stars })}
     stars={gag.stars}
+  />;
+}
+
+function OneLinerChoice({ oneLiner, track, onSelect }: {
+  oneLiner: OneLiner;
+  track: Track;
+  onSelect: (gag: SelectedGag) => void;
+}) {
+  const image = staticUrl(`/external/static/assets/gags/${oneLiner.image}`);
+  const metric = track.id === 'lure'
+    ? `${oneLiner.accuracy}% accuracy, ${oneLiner.rounds} round`
+    : `${oneLiner.damage} damage, ${oneLiner.accuracy}% accuracy`;
+  return <GagButton
+    imageSrc={image} imageAlt={oneLiner.name} color={track.color} imageScale={oneLiner.imageScale}
+    title={`${oneLiner.name} (${metric})`}
+    tooltipContent={getOneLinerTooltip(oneLiner)}
+    // Lure slots show accuracy in place of damage.
+    onClick={() => onSelect({ trackId: track.id, gagIndex: ONE_LINER_GAG_INDEX, variant: 'oneliner', name: oneLiner.name,
+      image, color: track.color, damage: track.id === 'lure' ? oneLiner.accuracy : oneLiner.damage })}
   />;
 }
 
@@ -794,6 +817,10 @@ function DamageBreakdown({
         </span>
       ))}
       {damageBreakdown.bonuses.length === 0 && <span className="text-white/35">Bonus 0</span>}
+      {(['Defense Down', 'Damage Up'] as const).map((label) => {
+        const amount = damageBreakdown.effects.filter((effect) => effect.label === label).reduce((sum, effect) => sum + effect.amount, 0);
+        return amount > 0 && <span key={label} style={{ color: label === 'Defense Down' ? '#ea580c' : '#f472b6' }}>{label} {amount}</span>;
+      })}
     </div>
   );
 }
@@ -917,7 +944,7 @@ function GagCalculatorContent() {
                 >
                   {gag ? (
                     <>
-                      {gag.variant === 'sos' ? <SosCardImage src={gag.image} alt={gag.name} /> : <img src={gag.image} alt={gag.name} className="h-7 w-7 object-contain drop-shadow-md sm:h-12 sm:w-8" />}
+                      {gag.variant === 'sos' ? <SosCardImage src={gag.image} alt={gag.name} /> : <img src={gag.image} alt={gag.name} className="h-7 w-7 object-contain drop-shadow-md sm:h-12 sm:w-8" style={getGagImageStyle(gag)} />}
                       {gag.variant === 'sos' && gag.stars && (
                         <SosStars count={gag.stars} />
                       )}
@@ -1018,6 +1045,11 @@ function GagCalculatorContent() {
                 {track.gags.map((gag, gagIndex) => (
                   <GagChoice key={gag.name} gag={gag} track={track} gagIndex={gagIndex} onSelect={selectGag} tooltipBelow={track.id === TRACK_IDS[0]} tooltipAlign={gagIndex <= 1 ? 'left' : gagIndex >= 5 ? 'right' : 'center'} />
                 ))}
+                {SHOW_ONE_LINERS && ONE_LINERS[track.id] && (
+                  <div className="ml-1 flex gap-0.5 border-l border-white/15 pl-1">
+                    <OneLinerChoice oneLiner={ONE_LINERS[track.id]} track={track} onSelect={selectGag} />
+                  </div>
+                )}
                 {getSosGags(track.id).length > 0 && (
                   <div className="ml-1 flex gap-0.5 border-l border-white/15 pl-1">
                     {getSosGags(track.id).map((gag, gagIndex) => (
@@ -1065,6 +1097,11 @@ function GagCalculatorContent() {
                     tooltipAlign={gagIndex <= 1 ? 'left' : gagIndex >= 5 ? 'right' : 'center'}
                   />
                 ))}
+                {SHOW_ONE_LINERS && ONE_LINERS[track.id] && (
+                  <div className="ml-0.5 flex border-l border-white/15 pl-0.5">
+                    <OneLinerChoice oneLiner={ONE_LINERS[track.id]} track={track} onSelect={selectGag} />
+                  </div>
+                )}
               </div>
             </div>
           ))}

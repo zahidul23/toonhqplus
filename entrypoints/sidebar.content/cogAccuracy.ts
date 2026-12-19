@@ -1,4 +1,6 @@
+import { getLastSingleTargetIdx } from './facilityDamage.ts';
 import { getToonsHitRounds, TOONS_HIT_BONUS } from './toonsHit.ts';
+import { gagHitsCog, hasOneLinerSplash, ONE_LINER_GAG_INDEX, ONE_LINERS, pickAccuracyBaseline } from './oneLiners.ts';
 
 export const MAX_TRACK_EXP_BONUS = 60;
 export const MAX_TOON_ACCURACY = 95;
@@ -17,21 +19,22 @@ export const COG_DEFENSE: Record<number, number> = {
   11: 50, 12: 55, 13: 60, 14: 60, 15: 60, 16: 65, 17: 65, 18: 65, 19: 65, 20: 65,
 };
 
+// Easy-mode and hard-mode Supervisor tgtDef from toontownrewritten.wiki/Accuracy.
 export const SUPERVISOR_EVASION: Record<string, number> = {
-  factory_scrap: 50,
+  factory_scrap: 35,
   factory_steel: 50,
-  mint_coin: 50,
+  mint_coin: 35,
   mint_bullion: 50,
-  office_junior: 50,
-  office_senior: 50,
-  golf_fairway: 50,
-  golf_fringe: 50,
+  office_junior: 40,
+  office_senior: 55,
+  golf_fairway: 30,
+  golf_fringe: 45,
 };
 
 export type AccuracyGag = {
   trackId: string;
   gagIndex: number;
-  variant: 'base' | 'organic' | 'sos';
+  variant: 'base' | 'organic' | 'sos' | 'oneliner';
   target: 'single' | 'all';
   targetIdx?: number;
 } | null;
@@ -72,7 +75,7 @@ export function applyAccuracySoftCap(rawAccuracy: number) {
     : Math.min(100, MAX_TOON_ACCURACY + (rawAccuracy - MAX_TOON_ACCURACY) * 0.04);
 }
 
-function getAccuracyLureType(gagIndex: number) { return gagIndex === 6 || gagIndex % 2 === 1 ? 'group' : 'single'; }
+function getAccuracyLureType(gagIndex: number) { return gagIndex === ONE_LINER_GAG_INDEX ? 'single' : gagIndex === 6 || gagIndex % 2 === 1 ? 'group' : 'single'; }
 function getAccuracyLureTier(gagIndex: number) { return Math.min(3, Math.floor(gagIndex / 2) + 1); }
 export function getAccuracyMultiLureBonus(lures: NonNullable<AccuracyGag>[], baseline: NonNullable<AccuracyGag>) {
   const baselineType = getAccuracyLureType(baseline.gagIndex);
@@ -157,7 +160,7 @@ function getLuredRatioBonus(roundGags: AccuracyGag[], roundCogs: AccuracyCog[], 
   const livingCogIndexes = roundCogs.map((cog, index) => !cog.isDead ? index : -1).filter((index) => index >= 0);
   if (!livingCogIndexes.length) return 0;
 
-  const isTargeted = (gag: NonNullable<AccuracyGag>, cogIndex: number) => gag.target === 'all' || gag.targetIdx === cogIndex;
+  const isTargeted = (gag: NonNullable<AccuracyGag>, cogIndex: number) => gagHitsCog(gag, cogIndex, roundCogs.length, (idx) => !!roundCogs[idx]?.isDead);
   const luredOrRemoteCount = livingCogIndexes.filter((cogIndex) => {
     const cog = roundCogs[cogIndex];
     let lured = !!cog.isLured;
@@ -189,9 +192,14 @@ export function calculateRoundAccuracy(
 ) {
   const toonsHitBonus = presetToonsHit || getToonsHitRounds([roundGags])[0] > 0 ? TOONS_HIT_BONUS : 0;
   const perCog: RoundCogAccuracy[] = [];
+  // Lured Cogs that a Drop always misses. A shared Drop roll never overrides
+  // them, and their guaranteed miss doesn't drag the shared roll down.
+  const luredDropTargets = new Set<number>();
   const trapPhaseStates = roundCogs.map((cog, cogIndex) => getTrapPhaseState(roundGags, cog, cogIndex));
   const placedTrapCount = roundCogs.filter((cog, cogIndex) => !cog.isDead && trapPhaseStates[cogIndex].trapped).length;
-  const groupTargetTracks = new Set(roundGags.filter((gag): gag is NonNullable<AccuracyGag> => !!gag && gag.target === 'all').map((gag) => gag.trackId));
+  // A one-liner that splashes onto other Cogs rolls once, against its target,
+  // so its track shares a roll the same way a group gag's does.
+  const groupTargetTracks = new Set(roundGags.filter((gag): gag is NonNullable<AccuracyGag> => !!gag && (gag.target === 'all' || hasOneLinerSplash(gag))).map((gag) => gag.trackId));
   const mixedTrackSourceTargets = new Map<string, Set<number>>();
   groupTargetTracks.forEach((trackId) => {
     const targets = roundGags
@@ -202,7 +210,7 @@ export function calculateRoundAccuracy(
 
   roundCogs.forEach((cog, cogIndex) => {
     if (cog.isDead) return;
-    const targetedGags = roundGags.filter((gag): gag is NonNullable<AccuracyGag> => !!gag && (gag.target === 'all' || gag.targetIdx === cogIndex));
+    const targetedGags = roundGags.filter((gag): gag is NonNullable<AccuracyGag> => !!gag && gagHitsCog(gag, cogIndex, roundCogs.length, (idx) => !!roundCogs[idx]?.isDead));
     if (!targetedGags.length) return;
     const defense = SUPERVISOR_EVASION[cog.id] ?? COG_DEFENSE[Number(cog.id)] ?? COG_DEFENSE[20];
     const entries: CogAccuracyEntry[] = [];
@@ -217,9 +225,14 @@ export function calculateRoundAccuracy(
       const hasGroupGag = allTrackGags.some((gag) => gag.target === 'all');
       const inheritedStunBonus = hasGroupGag ? getGroupInheritedStunBonus(roundGags, roundCogs, trackId) : stunBonus;
       const baselineCandidates = hasGroupGag && singleTrackGags.length ? singleTrackGags : trackGags;
-      const baseline = baselineCandidates.reduce((highest, gag) => gag.gagIndex > highest.gagIndex ? gag : highest);
-      const baseAccuracy = TRACK_BASE_ACCURACY[trackId]?.[baseline.gagIndex] ?? 100;
-      const organicBonus = trackId === 'lure' && baseline.variant === 'organic' ? 10 : 0;
+      const getBaseAccuracy = (gag: NonNullable<AccuracyGag>) => gag.gagIndex === ONE_LINER_GAG_INDEX
+        ? ONE_LINERS[trackId]?.accuracy ?? 100
+        : TRACK_BASE_ACCURACY[trackId]?.[gag.gagIndex] ?? 100;
+      const getOrganicBonus = (gag: NonNullable<AccuracyGag>) => trackId === 'lure' && gag.variant === 'organic' ? 10 : 0;
+      const baseline = pickAccuracyBaseline(baselineCandidates,
+        (gag) => Math.min(getBaseAccuracy(gag) + getOrganicBonus(gag), MAX_TOON_ACCURACY));
+      const baseAccuracy = getBaseAccuracy(baseline);
+      const organicBonus = getOrganicBonus(baseline);
       // In a mixed single/group Lure track, the single-target gag supplies the
       // shared accuracy roll. Its Trap bonus therefore comes only from the
       // Trap on that gag's target, not every Trap covered by the group Lure.
@@ -237,7 +250,7 @@ export function calculateRoundAccuracy(
       const hasSos = trackGags.some((gag) => gag.variant === 'sos');
       let accuracy = applyAccuracySoftCap(rawAccuracy);
       let specialRule: string | undefined;
-      if (trackId === 'drop' && lured) { accuracy = 0; specialRule = 'Drop always misses a lured Cog'; }
+      if (trackId === 'drop' && lured) { accuracy = 0; specialRule = 'Drop always misses a lured Cog'; luredDropTargets.add(cogIndex); }
       else if (trackId === 'trap' || trackId === 'special' || hasSos) { accuracy = 100; specialRule = trackId === 'trap' ? 'Trap placement always hits' : 'Special/SOS gag always hits'; }
       else if (isRemoteControlled(roundGags, cog, cogIndex)) { accuracy = 100; specialRule = 'Gags cannot miss a remote-controlled Cog'; }
       else if (lured && trackId !== 'lure') { accuracy = 100; specialRule = 'Attacking a lured Cog always hits'; }
@@ -254,24 +267,34 @@ export function calculateRoundAccuracy(
   });
 
   mixedTrackSourceTargets.forEach((sourceTargets, trackId) => {
-    const sourceAccuracy = Math.min(...perCog
+    // A Drop SOS hits only if the last single-target Drop in game order hits.
+    const lastDropTarget = trackId === 'drop' ? getLastSingleTargetIdx(roundGags, trackId) : undefined;
+    const lastDropAccuracy = perCog.find((cog) => cog.cogIndex === lastDropTarget)
+      ?.entries.find((entry) => entry.trackId === trackId)?.accuracy;
+    const sourceAccuracy = lastDropAccuracy ?? Math.min(...perCog
       .filter((cog) => sourceTargets.has(cog.cogIndex))
       .flatMap((cog) => cog.entries.filter((entry) => entry.trackId === trackId).map((entry) => entry.accuracy)));
     if (!Number.isFinite(sourceAccuracy)) return;
     perCog.forEach((cog) => {
       const entry = cog.entries.find((candidate) => candidate.trackId === trackId);
       if (entry && !sourceTargets.has(cog.cogIndex)
+        && !luredDropTargets.has(cog.cogIndex)
         && !isRemoteControlled(roundGags, roundCogs[cog.cogIndex], cog.cogIndex)) {
         entry.accuracy = sourceAccuracy;
         entry.rawAccuracy = sourceAccuracy;
-        entry.specialRule = 'Shared track uses the single-target gag accuracy and target state';
+        entry.specialRule = trackId === 'drop'
+          ? 'Drop SOS follows the last single-target Drop'
+          : 'Shared track uses the single-target gag accuracy and target state';
       }
       cog.accuracy = cog.entries.reduce((chance, candidate) => chance * candidate.accuracy / 100, 1) * 100;
     });
   });
 
   const sharedTrackAccuracy = new Map<string, number>();
+  const allDropTargetsLured = perCog.every((cog) => luredDropTargets.has(cog.cogIndex)
+    || !cog.entries.some((entry) => entry.trackId === 'drop'));
   perCog.forEach((cog) => cog.entries.forEach((entry) => {
+    if (entry.trackId === 'drop' && luredDropTargets.has(cog.cogIndex) && !allDropTargetsLured) return;
     if (groupTargetTracks.has(entry.trackId) && !mixedTrackSourceTargets.has(entry.trackId)) {
       sharedTrackAccuracy.set(entry.trackId, Math.min(sharedTrackAccuracy.get(entry.trackId) ?? 100, entry.accuracy));
     }
@@ -285,7 +308,7 @@ export function calculateRoundAccuracy(
   perCog.forEach((cog) => {
     cog.entries.forEach((entry) => {
       const representative = sharedTrackBreakdowns.get(entry.trackId);
-      if (!representative) return;
+      if (!representative || (entry.trackId === 'drop' && luredDropTargets.has(cog.cogIndex))) return;
       Object.assign(entry, representative, { trackId: entry.trackId });
     });
     cog.accuracy = cog.entries.reduce((chance, entry) => chance * entry.accuracy / 100, 1) * 100;

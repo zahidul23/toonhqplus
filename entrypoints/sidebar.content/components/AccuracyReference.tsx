@@ -17,14 +17,17 @@ type AttackTrack = 'trap' | 'lure' | 'sound' | 'throw' | 'squirt' | 'drop';
 const UNIFORM_TRACKS: AttackTrack[] = ['trap', 'sound', 'throw', 'squirt', 'drop'];
 const trackOf = (id: AttackTrack) => gagTracks.find(track => track.id === id)!;
 
-// Evasion above level 12 has not been confirmed in game.
-const isSpeculativeLevel = (level: number) => level > 12;
-
+// All easy-mode Supervisors, then all hard-mode Supervisors. Each group
+// opens with a thicker divider.
 const SUPERVISORS = [
-  { name: 'Foreman', ids: ['factory_scrap', 'factory_steel'], img: '/images/foreman.webp' },
-  { name: 'Auditor', ids: ['mint_coin', 'mint_bullion'], img: '/images/auditor.webp' },
-  { name: 'Clerk', ids: ['office_junior', 'office_senior'], img: '/images/clerk.webp' },
-  { name: 'President', ids: ['golf_fairway', 'golf_fringe'], img: '/images/president.webp' },
+  { name: 'Scrap Foreman', id: 'factory_scrap', img: '/images/foreman.webp', groupStart: true },
+  { name: 'Coin Auditor', id: 'mint_coin', img: '/images/auditor.webp' },
+  { name: 'Junior Clerk', id: 'office_junior', img: '/images/clerk.webp' },
+  { name: 'Fairway President', id: 'golf_fairway', img: '/images/president.webp' },
+  { name: 'Steel Foreman', id: 'factory_steel', img: '/images/foreman.webp', groupStart: true },
+  { name: 'Bullion Auditor', id: 'mint_bullion', img: '/images/auditor.webp' },
+  { name: 'Senior Clerk', id: 'office_senior', img: '/images/clerk.webp' },
+  { name: 'Fringe President', id: 'golf_fringe', img: '/images/president.webp' },
 ];
 
 
@@ -38,6 +41,7 @@ const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${M
 
 const TABLE = 'w-full text-center text-sm tabular-nums';
 const BODY_ROW = 'border-t border-white/10 even:bg-white/[0.03] transition-colors hover:bg-sky-400/15';
+const GROUP_START_ROW = 'border-t-2 border-white/30 even:bg-white/[0.03] transition-colors hover:bg-sky-400/15';
 const ROW_HEAD = 'border-r border-white/15 bg-white/[0.06] font-black text-white';
 // Levels 8-14 are the ones players fight most, so their rows are tinted.
 const isCommonLevel = (level: number) => level >= 8 && level <= 14;
@@ -93,10 +97,10 @@ const EXP_BONUS_PER_GAG_LEVEL = MAX_TRACK_EXP_BONUS / 6;
 
 const EVASION_ROWS = [
   ...Array.from({ length: 20 }, (_, index) => ({
-    key: String(index + 1), label: `Level ${index + 1}`, raw: COG_DEFENSE[index + 1], speculative: isSpeculativeLevel(index + 1), image: undefined as string | undefined,
+    key: String(index + 1), label: `Level ${index + 1}`, raw: COG_DEFENSE[index + 1], image: undefined as string | undefined, groupStart: false,
   })),
   ...SUPERVISORS.map(supervisor => ({
-    key: supervisor.name, label: supervisor.name, raw: SUPERVISOR_EVASION[supervisor.ids[0]], speculative: true, image: supervisor.img,
+    key: supervisor.name, label: supervisor.name, raw: SUPERVISOR_EVASION[supervisor.id], image: supervisor.img, groupStart: !!supervisor.groupStart,
   })),
 ];
 
@@ -129,14 +133,14 @@ function CogEvasion({ expBonus }: { expBonus: number }) {
           <tbody>{EVASION_ROWS.map(row => {
             const net = expBonus - row.raw;
             return (
-              <tr key={row.key} data-level={row.key} className={levelRowClass(Number(row.key))}>
+              <tr key={row.key} data-level={row.key} className={row.groupStart ? GROUP_START_ROW : levelRowClass(Number(row.key))}>
                 <th scope="row" className={`${levelHeadClass(Number(row.key))} py-1`}>
                   <span className="flex items-center justify-center gap-2">
                     {row.image && <img src={staticUrl(row.image)} alt="" className="h-6 w-6 object-contain" />}
                     {row.label}
                   </span>
                 </th>
-                <td className="font-black text-rose-300">{signed(-row.raw)}%{row.speculative && <Star />}</td>
+                <td className="font-black text-rose-300">{signed(-row.raw)}%</td>
                 <td className={`font-black ${net > 0 ? 'text-lime-300' : net < 0 ? 'text-rose-300' : 'text-white'}`}>{signed(net)}%</td>
               </tr>
             );
@@ -370,7 +374,7 @@ function StunSection() {
             </tr></thead>
             <tbody>{STUN_LEVELS.map(level => (
               <tr key={level} data-level={level} className={levelRowClass(level)}>
-                <th scope="row" className={`${levelHeadClass(level)} py-1`}>{level}{isSpeculativeLevel(level) && <Star />}</th>
+                <th scope="row" className={`${levelHeadClass(level)} py-1`}>{level}</th>
                 {[0, 1, 2, 3].map(stuns => {
                   if (stuns > maxStuns(level)) return <td key={stuns} className="font-black text-white/30" title="The Cog can't survive this many hits">—</td>;
                   const chance = applyAccuracySoftCap(base + MAX_TRACK_EXP_BONUS - COG_DEFENSE[level] + stuns * 25);
@@ -401,8 +405,8 @@ export function AccuracyReference() {
         {section === 'Base' && <BaseSection />}
         {section === 'Lure' && <LureSection />}
         {section === 'Stuns' && <StunSection />}
-        {/* The Lure tab shows no unconfirmed values, so it skips the disclaimer. */}
-        {section !== 'Lure' && <p className="mt-3 shrink-0 text-center text-[11px] font-bold text-white/45"><Star /> Unconfirmed, speculative value</p>}
+        {/* Only the Base tab's soft cap is unconfirmed, so the other tabs skip the disclaimer. */}
+        {section === 'Base' && <p className="mt-3 shrink-0 text-center text-[11px] font-bold text-white/45"><Star /> Unconfirmed, speculative value</p>}
       </div>
     </div>
   );

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { applyDefenseUp, getFacilityDefenseDownStacks, getLayersBeforeLastHit } from '../entrypoints/sidebar.content/facilityDamage.ts';
+import { setOneLinerOrderLevel } from '../entrypoints/sidebar.content/oneLiners.ts';
+import { applyDefenseUp, compareTrackAttackOrder, dropMissesCog, getCogTrackRuns, getFacilityDefenseDownStacks, getLastSingleTargetIdx, getLayersBeforeLastHit } from '../entrypoints/sidebar.content/facilityDamage.ts';
 
 test('Defense Up reduces Trap base damage by 25 percent', () => {
   assert.equal(applyDefenseUp(200, true, false, 'trap'), 150);
@@ -75,4 +76,60 @@ test('Lower gag levels land before higher ones regardless of slot', () => {
   ];
   // Opera (level 7) is last even though it is in the rightmost slot, so only 30 lands first.
   assert.deepEqual(getLayersBeforeLastHit(hits, 1, fairwayCogs()), [1, 1, 1, 1]);
+});
+
+const drop = (gagIndex, targetIdx) => ({ trackId: 'drop', gagIndex, variant: 'base', target: 'single', targetIdx });
+const dropSos = { trackId: 'drop', gagIndex: 5, variant: 'sos', target: 'all' };
+const noRemotes = [false, false, false, false];
+
+test('a Drop SOS misses every Cog when the last single Drop is on a lured Cog', () => {
+  const round = [drop(5, 0), dropSos];
+  const lured = [true, false, false, false];
+  for (const cogIdx of [0, 1, 2, 3]) assert.equal(dropMissesCog(dropSos, cogIdx, round, lured, noRemotes), true, `cog ${cogIdx}`);
+  assert.equal(dropMissesCog(dropSos, 1, round, lured, [false, true, false, false]), false);
+});
+
+test('a Drop SOS follows the last single Drop: lowest level first, then rightmost slot first', () => {
+  const lured = [true, false, false, false];
+  // Piano (level 6) on the lured Cog lands after the Safe (level 5), so the SOS misses.
+  assert.equal(dropMissesCog(dropSos, 2, [drop(5, 0), drop(4, 1), dropSos], lured, noRemotes), true);
+  // Same level: the rightmost slot goes first, so the leftmost Piano decides the SOS.
+  assert.equal(dropMissesCog(dropSos, 2, [drop(5, 1), drop(5, 0), dropSos], lured, noRemotes), false);
+  assert.equal(dropMissesCog(dropSos, 2, [drop(5, 0), drop(5, 1), dropSos], lured, noRemotes), true);
+  // A single Drop on an unlured Cog still lands, and the SOS alone never misses an unlured Cog.
+  assert.equal(dropMissesCog(drop(5, 1), 1, [drop(5, 0), drop(5, 1), dropSos], lured, noRemotes), false);
+  assert.equal(dropMissesCog(dropSos, 2, [dropSos], lured, noRemotes), false);
+  assert.equal(getLastSingleTargetIdx([drop(5, 1), drop(5, 0), drop(3, 2)], 'drop'), 1);
+});
+
+test('consecutive attacks on a Cog land as one hit', () => {
+  assert.deepEqual(getCogTrackRuns([100, 100, null]), [{ endAttack: 1, amount: 200 }]);
+});
+
+test('an attack on another Cog in between splits the hits', () => {
+  assert.deepEqual(getCogTrackRuns([100, null, 100]), [
+    { endAttack: 0, amount: 100 },
+    { endAttack: 2, amount: 100 },
+  ]);
+  assert.deepEqual(getCogTrackRuns([null, null]), []);
+});
+
+test('a missed attack on the Cog still keeps its hits together', () => {
+  assert.deepEqual(getCogTrackRuns([70, 0, 70]), [{ endAttack: 2, amount: 140 }]);
+});
+
+test('one-liners act at the chosen order level, between level 5 and 6 by default', () => {
+  const orderOf = () => [
+    { slot: 0, gagIndex: 6 },
+    { slot: 1, gagIndex: 7 },
+    { slot: 2, gagIndex: 4 },
+    { slot: 3, gagIndex: 0 },
+  ].sort(compareTrackAttackOrder).map((attack) => attack.gagIndex);
+  assert.deepEqual(orderOf(), [0, 4, 7, 6]);
+  setOneLinerOrderLevel(0);
+  assert.deepEqual(orderOf(), [7, 0, 4, 6]);
+  setOneLinerOrderLevel(8);
+  assert.deepEqual(orderOf(), [0, 4, 6, 7]);
+  setOneLinerOrderLevel(3);
+  assert.deepEqual(orderOf(), [0, 4, 7, 6]);
 });

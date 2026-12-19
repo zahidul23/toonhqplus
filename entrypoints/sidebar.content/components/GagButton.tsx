@@ -1,5 +1,5 @@
 import { useCalculatorPortal } from './CalculatorPortal';
-import React, { memo, useEffect, useId, useState } from 'react';
+import React, { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { staticUrl } from '../calculatorAssets';
 
@@ -35,16 +35,50 @@ export function GagTooltip({ id, content, position }: {
   position: GagTooltipPosition;
 }) {
   const root = useCalculatorPortal();
+  // The tooltip grows to fit long effect descriptions, so keep it on screen
+  // using its measured width rather than the caller's fixed-width estimate.
+  const ref = useRef<HTMLDivElement>(null);
+  const [left, setLeft] = useState(position.left);
+  useLayoutEffect(() => {
+    const halfWidth = (ref.current?.offsetWidth ?? 192) / 2;
+    setLeft(Math.max(halfWidth + 8, Math.min(window.innerWidth - halfWidth - 8, position.left)));
+  }, [position.left, content]);
   return createPortal(
-    <div id={id} role="tooltip"
-      className="gag-calculator-tooltip pointer-events-none fixed z-[2147483647] w-48 max-w-[calc(100vw-1rem)] rounded-lg border border-white/15 bg-[#02120a] px-3 py-2.5 text-center shadow-xl"
-      style={{ left: position.left, top: position.top, transform: `translate(-50%, ${position.below ? '0' : '-100%'})` }}>
+    <div ref={ref} id={id} role="tooltip"
+      className="gag-calculator-tooltip pointer-events-none fixed z-[2147483647] w-max min-w-48 max-w-[min(20rem,calc(100vw-1rem))] rounded-lg border border-white/15 bg-[#02120a] px-3 py-2.5 text-center shadow-xl"
+      style={{ left, top: position.top, transform: `translate(-50%, ${position.below ? '0' : '-100%'})` }}>
       <div className="text-xs font-black leading-tight text-white">{content.name}</div>
       {content.damage != null && <div className="mt-1 text-[11px] font-bold text-lime-300">{content.damage} {content.damageLabel ?? 'damage'}</div>}
       {content.accuracy != null && <div className="mt-1 text-[11px] font-bold text-sky-300">{content.accuracy}% accuracy</div>}
       {content.rounds != null && <div className="mt-1 text-[11px] font-bold text-white/70">{content.rounds} rounds</div>}
-      {content.description && <div className="mt-1 text-[11px] font-bold text-sky-300">{content.description}</div>}
+      {content.description && <div className="mt-1 whitespace-pre-line text-[11px] font-bold text-amber-300">{content.description}</div>}
     </div>, root,
+  );
+}
+
+/** Shows a gag-style tooltip while its children are hovered or focused. */
+export function HoverTip({ content, children, className, style }: {
+  content?: GagTooltipContent | null;
+  children: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const id = useId();
+  const [position, setPosition] = useState<GagTooltipPosition | null>(null);
+  const show = (element: HTMLElement) => {
+    if (!content) return;
+    const bounds = element.getBoundingClientRect();
+    const below = bounds.top < 150;
+    setPosition({ below, top: below ? bounds.bottom + 8 : bounds.top - 8, left: bounds.left + bounds.width / 2 });
+  };
+  return (
+    <div className={className} style={style} aria-describedby={position ? id : undefined}
+      onMouseEnter={event => show(event.currentTarget)} onMouseLeave={() => setPosition(null)}
+      onFocus={event => show(event.currentTarget)} onBlur={() => setPosition(null)}
+      onClickCapture={() => setPosition(null)}>
+      {children}
+      {content && position && <GagTooltip id={id} content={content} position={position} />}
+    </div>
   );
 }
 

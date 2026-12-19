@@ -17,6 +17,13 @@ export const changelog: ChangelogEntry[] = [
       'Create Group: Sort districts by name or population, and show more districts when there is room',
       'Fix district badges showing the wrong population in dropdowns after searching',
       'Fix the "OR" divider on the login and sign-up forms being hard to see in Dark Mode',
+      'Facilities Calculator: Step through each round gag by gag',
+      'Facilities Calculator: Pick Supervisor special moves each round, with Clerk summons and President reinforcements',
+      'Facilities Calculator: Cog statuses show how each round starts and ends',
+      'Facilities and Boiler Calculators: Try the unreleased one-liner gags',
+      'Boiler Calculator: Hover a round\'s damage for a breakdown by track',
+      'Use the wiki\'s confirmed Supervisor evasion values',
+      'Fix Drop SOS accuracy to follow the last single-target Drop',
     ]
   },
   {
