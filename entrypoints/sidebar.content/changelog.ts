@@ -6,6 +6,21 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.3.7',
+    date: 'Dec 19, 2026',
+    changes: [
+      'Facilities Calculator: Step through each round gag by gag',
+      'Facilities Calculator: Pick Supervisor special moves each round',
+      'Facilities Calculator: Cog statuses show how each round starts and ends',
+      'Boiler Calculator: Hover a round\'s damage for a breakdown by track',
+      'Update calculators to use confirmed Supervisor evasion values',
+      'Fix Drop SOS accuracy to follow the last single-target Drop',
+      'Allow 2.0 cog damage through outer shell depending on hit order',
+      'Fix Organic Presentation\'s base accuracy',
+      'Cleanups to accuracy reference sheet',
+    ]
+  },
+  {
     version: '1.3.6',
     date: 'Nov 18, 2026',
     changes: [
@@ -17,15 +32,6 @@ export const changelog: ChangelogEntry[] = [
       'Create Group: Sort districts by name or population, and show more districts when there is room',
       'Fix district badges showing the wrong population in dropdowns after searching',
       'Fix the "OR" divider on the login and sign-up forms being hard to see in Dark Mode',
-      'Facilities Calculator: Step through each round gag by gag',
-      'Facilities Calculator: Pick Supervisor special moves each round, with Clerk summons and President reinforcements',
-      'Facilities Calculator: Cog statuses show how each round starts and ends',
-      'Boiler Calculator: Hover a round\'s damage for a breakdown by track',
-      'Use the wiki\'s confirmed Supervisor evasion values',
-      'Fix Drop SOS accuracy to follow the last single-target Drop',
-      'Organic Presentation now has 100% base accuracy',
-      'Gag tooltips show base accuracy, with Trap and SOS gags marked Perfect',
-      'Accuracy reference: Overview tab with a Bonuses summary',
     ]
   },
   {
