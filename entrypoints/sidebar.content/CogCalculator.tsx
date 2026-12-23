@@ -388,6 +388,11 @@ function getStepCogLabel(cogId: string, isV2: boolean) {
   return choice.type === 'normal' ? `Level ${choice.id}${isV2 ? ' 2.0' : ''}` : choice.label;
 }
 
+/** Attentive Cogs (every supervisor, or by status or move) stay lured 1 round. */
+function isCogAttentive(cog: Cog) {
+  return !!cog.isAttentive || (cog.attentiveRounds ?? 0) > 0 || COG_CHOICES.find(c => c.id === cog.id)?.type === 'boss';
+}
+
 /** One line on what a move does, for the move picker. */
 function describeSupervisorMove(id: SupervisorMoveId, supervisorId: string) {
   const move = SUPERVISOR_MOVES[id];
@@ -1518,11 +1523,7 @@ function CogCalculatorContent() {
                 } else {
                   newDuration = LURE_DURATIONS[gag.gagIndex] || 3;
                 }
-                const choice = COG_CHOICES.find(c => c.id === cog.id);
-                const isAttentive = cog.isAttentive || (cog.attentiveRounds ?? 0) > 0 || choice?.type === 'boss';
-                if (isAttentive) {
-                  newDuration = 1;
-                }
+                if (isCogAttentive(cog)) newDuration = 1;
                 cog.lureDuration = Math.max(cog.lureDuration || 0, newDuration);
               } else {
                 addCogEvent(cogIdx, attackIdx, 'lureNoEffect');
@@ -1851,7 +1852,13 @@ function CogCalculatorContent() {
       // Supervisor moves go after every Toon gag and Remote. Fired Up only
       // lasts the round after Field Promotion, so this round's move replaces it;
       // Attentive from a move counts down one round at a time.
+      // Attentive Cogs shake off their one round of Lure before any move, so a
+      // lured supervisor still gets its turn.
       currentCogs.forEach(cog => {
+        if (cog.isLured && isCogAttentive(cog) && (cog.lureDuration ?? 0) <= 1) {
+          cog.isLured = false;
+          cog.lureDuration = 0;
+        }
         cog.isFiredUp = false;
         if (cog.attentiveRounds) cog.attentiveRounds--;
       });

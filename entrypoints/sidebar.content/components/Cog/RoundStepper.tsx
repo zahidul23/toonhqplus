@@ -69,6 +69,11 @@ function getStepNotes(before: SimStep | undefined, step: SimStep, cogName: (idx:
       }
     });
   }
+  // Attentive Cogs wake before the supervisor moves; a move's own target says so in its line.
+  if (step.kind === 'supervisor') {
+    const lureEnds = getLureEnds(before, step).filter((idx) => !step.cogs[idx].isHit);
+    if (lureEnds.length) notes.push(`Lure wears off for ${lureEnds.map(cogName).join(', ')}.`);
+  }
   if (step.kind === 'end') {
     const lureEnds = getLureEnds(before, step);
     if (lureEnds.length) notes.push(`Lure wears off for ${lureEnds.map(cogName).join(', ')}.`);
@@ -86,7 +91,7 @@ const stepCogName = (step: SimStep) => (idx: number) =>
 
 /** Whether a step past the gags shows anything happening. */
 function hasEvents(before: SimStep | undefined, step: SimStep) {
-  if (step.kind === 'supervisor') return !!step.actions?.length;
+  if (step.kind === 'supervisor' && step.actions?.length) return true;
   return getStepNotes(before, step, stepCogName(step)).length > 0;
 }
 
@@ -243,11 +248,9 @@ export function RoundStepper({ rounds: allRounds, initialRound, activePreset, ge
                     )}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-black text-white">{info.name}
-                      <span className="ml-2 text-[11px] font-bold text-white/50">Toon {TOON_SLOTS - slot}</span>
-                    </div>
+                    <div className="text-sm font-black text-white">{info.name}</div>
                     <div className="truncate text-[11px] font-bold text-white/70">
-                      → {gag.target === 'all' ? 'every Cog' : cogName(gag.targetIdx ?? 0)}
+                      <span className="text-white/50">Toon {TOON_SLOTS - slot}</span> → {gag.target === 'all' ? 'All Cogs' : cogName(gag.targetIdx ?? 0)}
                     </div>
                   </div>
                 </div>
@@ -288,6 +291,7 @@ export function RoundStepper({ rounds: allRounds, initialRound, activePreset, ge
                   </div>
                 );
               })}
+              {notes.map((note) => <div key={note} className="text-[11px] font-bold text-orange-300">{note}</div>)}
             </div>
           ) : (
             <div>
