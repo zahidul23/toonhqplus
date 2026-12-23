@@ -2,9 +2,14 @@ import { GagButton as SharedGagButton, SosStars, SosCardImage } from './componen
 import type { GagTooltipContent } from './components/GagButton';
 import { SelectedGagSlot } from './components/Cog/SelectedGagSlot';
 import { CalculatorPortalProvider, useCalculatorPortal } from './components/CalculatorPortal';
-import React, { Fragment, useEffect, useMemo, useState, memo } from 'react';
+import React, { Fragment, useEffect, useId, useMemo, useRef, useState, memo } from 'react';
 import { createPortal } from 'react-dom';
 import { staticUrl } from './calculatorAssets';
+import {
+  BLINKING, buildMeterTimeline, getBoilerPhase, meterFrame, sampleMeterTimeline, thresholdsForStars, timelineDuration,
+  type MeterFrame, type RGB,
+} from './bossMeter';
+import { BADGE_DIGITS } from './boilerBadgeDigits';
 import { DAMAGE_BONUS_KINDS } from './damageBonusKinds';
 import { ONE_LINER_GAG_INDEX, ONE_LINERS, getOneLinerEffect, readStoredOneLinersShown, storeOneLinersShown } from './oneLiners';
 import { gags as gagsConfig } from './gags';
@@ -366,23 +371,6 @@ function clampNumber(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
-function getHealthSegment(remaining: number, max: number, stars: number): 'green' | 'yellow' | 'orange' | 'red' {
-  let greenThreshold: number = 0.85;
-  let yellowThreshold: number = 0.65;
-  let orangeThreshold: number = 0.30;
-  if (stars === 4) {
-    greenThreshold = 0.90;
-    yellowThreshold = 0.70;
-    orangeThreshold = 0.45;
-  }
-
-  if (max <= 0) return 'red';
-  if (remaining > max * greenThreshold) return 'green';
-  if (remaining > max * yellowThreshold) return 'yellow';
-  if (remaining > max * orangeThreshold) return 'orange';
-  return 'red';
-}
-
 function getExtensionImageUrl(path: string): string {
   const cleanPath = path.replace(/^\/+/, '');
   if (typeof browser !== 'undefined' && (browser.runtime as any)) {
@@ -408,45 +396,213 @@ function getFacilityColorConfig(facilityId: string) {
 
 // ─── Shared primitive components ──────────────────────────────────────────────
 
-const MultiLayerBoilerHealthBar = memo(({ remaining, max, stars }: { remaining: number; max: number; stars: number }) => {
+// The Boiler's boss panel, laid out like the game's
+// (phase_5/models/gui/ttr_m_gui_bat_bossGUI.bam). Positions are the model's
+// x/z units; ToonCalc's scripts/export-boiler-panel.py exports the artwork.
+
+type PanelRect = [x0: number, x1: number, z0: number, z1: number];
+
+const PANEL_LEFT = -9.965;
+const PANEL_TOP = 3.005;
+const PANEL_WIDTH = 9.925 - PANEL_LEFT;
+const PANEL_HEIGHT = PANEL_TOP - -2.91;
+
+const PANEL_BASE: PanelRect = [-9.48, 9.925, -1.99, 2.74];
+const HEAD_FRAME: PanelRect = [-9.965, -4.12, -1.92, 3.005];
+const METER_BASE: PanelRect = [-5.575, 9.25, -0.12, 2.395];
+const METER_FRAME: PanelRect = [-5.305, 8.98, 0.22, 2.155];
+// One star per difficulty level, centered on the panel's star locators.
+const STAR_X = [-3.1675, -1.6675, -0.1675, 1.3325, 2.8325];
+const STAR_Z = -0.575;
+const STAR_HALF_WIDTH = 0.7925;
+const STAR_HALF_HEIGHT = 0.765;
+// The phase badge hangs from its locator. Its turn count is centered at the
+// badge's lower left, on a baseline at (BADGE_TURNS_X, BADGE_TURNS_Z), in the
+// game's sign font at BADGE_TURNS_SCALE.
+const BADGE_X = 6.2475;
+const BADGE_Z = 0.4103;
+const BADGE_TURNS_X = -1.5;
+const BADGE_TURNS_Z = -2.5;
+const BADGE_TURNS_SCALE = 2;
+const BADGE: PanelRect = [BADGE_X - 1.9875, BADGE_X + 1.9875, BADGE_Z - 3.3203, BADGE_Z + 0.1947];
+const PHASE_BADGES: Partial<Record<BoilerRoundType, string>> = {
+  fired_up: '/images/boiler/phase-fired-up.webp',
+  defense: '/images/boiler/phase-defensive-strategy.webp',
+  meltdown: '/images/boiler/phase-meltdown.webp',
+};
+const BADGE_NAMES: Partial<Record<BoilerRoundType, string>> = {
+  fired_up: 'Fired Up', defense: 'Defensive Strategy', meltdown: 'Meltdown',
+};
+
+// The fill card's bottom and top edges as [x, z, u]. Its texture is white
+// up to u = 0.5, and the game slides it left so only the remaining fraction
+// of the card stays white, which keeps the cut parallel to the slanted ends.
+type EdgePoint = [number, number, number];
+const FILL_BOTTOM: EdgePoint[] = [[-4.1574, 0.5503, 0.0009], [2.0494, 0.4409, 0.248], [8.2562, 0.3315, 0.4952]];
+const FILL_TOP: EdgePoint[] = [[-4.0946, 1.7854, 0.0009], [2.3109, 1.9179, 0.248], [8.7164, 2.0504, 0.4952]];
+// The HP readout's center: the middle of the fill card.
+const HP_TEXT_X = (FILL_BOTTOM[0][0] + FILL_TOP[0][0] + FILL_BOTTOM[2][0] + FILL_TOP[2][0]) / 4;
+const HP_TEXT_Z = (FILL_BOTTOM[1][1] + FILL_TOP[1][1]) / 2;
+
+function toPanelSvg([x, z]: [number, number]) {
+  return `${(x - PANEL_LEFT).toFixed(4)},${(PANEL_TOP - z).toFixed(4)}`;
+}
+
+function panelSvgRect([x0, x1, z0, z1]: PanelRect) {
+  return { x: x0 - PANEL_LEFT, y: PANEL_TOP - z1, width: x1 - x0, height: z1 - z0 };
+}
+
+/** The edge's points up to texture coordinate `u`, ending exactly at `u`. */
+function edgeUpTo(edge: EdgePoint[], u: number): [number, number][] {
+  const points: [number, number][] = [[edge[0][0], edge[0][1]]];
+  for (let i = 1; i < edge.length; i++) {
+    const [x0, z0, u0] = edge[i - 1];
+    const [x1, z1, u1] = edge[i];
+    if (u >= u1) { points.push([x1, z1]); continue; }
+    const t = (u - u0) / (u1 - u0);
+    points.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
+    break;
+  }
+  return points;
+}
+
+function fillPoints(fraction: number) {
+  const u = Math.min(0.5 * fraction, FILL_BOTTOM[FILL_BOTTOM.length - 1][2]);
+  return [...edgeUpTo(FILL_BOTTOM, u), ...edgeUpTo(FILL_TOP, u).reverse()].map(toPanelSvg).join(' ');
+}
+
+/** The turn count's digit images, centered on its baseline like the game's text. */
+function turnsGlyphs(text: string) {
+  const digits = [...text].filter(digit => BADGE_DIGITS[digit]);
+  const width = digits.reduce((sum, digit) => sum + BADGE_DIGITS[digit].advance, 0);
+  const originX = BADGE_X + BADGE_TURNS_X;
+  const originZ = BADGE_Z + BADGE_TURNS_Z;
+  let pen = -width / 2;
+  return digits.map(digit => {
+    const { advance, left, right, bottom, top } = BADGE_DIGITS[digit];
+    const rect: PanelRect = [
+      originX + (pen + left) * BADGE_TURNS_SCALE, originX + (pen + right) * BADGE_TURNS_SCALE,
+      originZ + bottom * BADGE_TURNS_SCALE, originZ + top * BADGE_TURNS_SCALE,
+    ];
+    pen += advance;
+    return { digit, rect };
+  });
+}
+
+function rgb([r, g, b]: RGB) {
+  return `rgb(${r} ${g} ${b})`;
+}
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Plays the game's drain animation whenever `remaining` changes. */
+function useAnimatedMeter(remaining: number, max: number, stars: number) {
+  const thresholds = thresholdsForStars(stars);
+  const [frame, setFrame] = useState<MeterFrame>(() => meterFrame(remaining, max, thresholds));
+  const shown = useRef({ hp: remaining, max, stars });
+
+  useEffect(() => {
+    const previous = shown.current;
+    // A new star level is a different Boiler, so jump straight to it.
+    if (previous.max !== max || previous.stars !== stars || prefersReducedMotion()) {
+      shown.current = { hp: remaining, max, stars };
+      setFrame(meterFrame(remaining, max, thresholds));
+      return;
+    }
+    const timeline = buildMeterTimeline(previous.hp, remaining, max, thresholds);
+    if (!timeline.length) return;
+    const duration = timelineDuration(timeline);
+    const start = performance.now();
+    let request = 0;
+    const step = (now: number) => {
+      const time = Math.min(duration, (now - start) / 1000);
+      const next = sampleMeterTimeline(timeline, time, max, thresholds);
+      shown.current = { hp: next.hp, max, stars };
+      setFrame(next);
+      if (time < duration) request = requestAnimationFrame(step);
+    };
+    request = requestAnimationFrame(step);
+    // More damage mid-drain starts a new drain from where the meter is.
+    return () => cancelAnimationFrame(request);
+  }, [remaining, max, stars, thresholds]);
+
+  return frame;
+}
+
+const MultiLayerBoilerHealthBar = memo(({ remaining, max, stars, phase, phaseTurns, className }: {
+  remaining: number;
+  max: number;
+  stars: number;
+  /** The phase badge to show: the current round's type. */
+  phase?: BoilerRoundType | null;
+  /** Rounds left in the phase, shown on the badge (not for Meltdown). */
+  phaseTurns?: number;
+  className?: string;
+}) => {
   const safeMax = Math.max(0, max);
   const safeRemaining = clampNumber(remaining, 0, safeMax);
-
-  const greenThreshold = stars === 4 ? 0.10 : 0.15;
-  const yellowThreshold = stars === 4 ? 0.20 : 0.20;
-  const orangeThreshold = stars === 4 ? 0.25 : 0.35;
-  const redThreshold = stars === 4 ? 0.45 : 0.30;
-
-  const greenMax = safeMax * greenThreshold;
-  const yellowMax = safeMax * yellowThreshold;
-  const orangeMax = safeMax * orangeThreshold;
-  const redMax = safeMax * redThreshold;
-
-  const greenLower = safeMax * (1 - greenThreshold);
-  const yellowLower = safeMax * (1 - greenThreshold - yellowThreshold);
-  const orangeLower = safeMax * (1 - greenThreshold - yellowThreshold - orangeThreshold);
-
-  const segment = getHealthSegment(safeRemaining, safeMax, stars);
-
-  const greenWidth = segment === 'green' ? clampNumber((safeRemaining - greenLower) / (greenMax || 1), 0, 1) : 0;
-  const yellowWidth = segment === 'green' ? 1 : segment === 'yellow' ? clampNumber((safeRemaining - yellowLower) / (yellowMax || 1), 0, 1) : 0;
-  const orangeWidth =
-    segment === 'green' || segment === 'yellow'
-      ? 1
-      : segment === 'orange'
-        ? clampNumber((safeRemaining - orangeLower) / (orangeMax || 1), 0, 1)
-        : 0;
-  const redWidth =
-    segment === 'green' || segment === 'yellow' || segment === 'orange'
-      ? 1
-      : clampNumber(safeRemaining / (redMax || 1), 0, 1);
+  const frame = useAnimatedMeter(safeRemaining, safeMax, stars);
+  const shadowId = `boiler-hp-shadow-${useId().replace(/:/g, '')}`;
+  const badge = phase ? PHASE_BADGES[phase] : undefined;
+  const showTurns = !!badge && phase !== 'meltdown' && !!phaseTurns && phaseTurns > 0;
+  const label = `Boiler health: ${safeRemaining} of ${safeMax}`
+    + (phase && BADGE_NAMES[phase] ? `. ${BADGE_NAMES[phase]}${showTurns ? `, ${phaseTurns} rounds left` : ''}` : '');
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-md bg-black/40 border border-white/10">
-      <div className="absolute inset-y-0 left-0 bg-red-500 transition-all duration-500 ease-in-out" style={{ width: `${redWidth * 100}%` }} />
-      <div className="absolute inset-y-0 left-0 bg-orange-500 transition-all duration-500 ease-in-out" style={{ width: `${orangeWidth * 100}%` }} />
-      <div className="absolute inset-y-0 left-0 bg-yellow-400 transition-all duration-500 ease-in-out" style={{ width: `${yellowWidth * 100}%` }} />
-      <div className="absolute inset-y-0 left-0 bg-emerald-500 transition-all duration-500 ease-in-out" style={{ width: `${greenWidth * 100}%` }} />
+    <div className={`relative ${className ?? 'w-[340px]'}`} style={{ aspectRatio: `${PANEL_WIDTH} / ${PANEL_HEIGHT}` }}>
+      <svg viewBox={`0 0 ${PANEL_WIDTH} ${PANEL_HEIGHT}`} className="absolute inset-0 h-full w-full overflow-visible" role="img" aria-label={label}>
+        <image href={staticUrl('/images/boiler/panel-base.webp')} {...panelSvgRect(PANEL_BASE)} preserveAspectRatio="none" />
+        {STAR_X.slice(0, Math.max(0, Math.min(STAR_X.length, stars))).map(x => (
+          <image
+            key={x}
+            href={staticUrl('/images/boiler/star.webp')}
+            {...panelSvgRect([x - STAR_HALF_WIDTH, x + STAR_HALF_WIDTH, STAR_Z - STAR_HALF_HEIGHT, STAR_Z + STAR_HALF_HEIGHT])}
+            preserveAspectRatio="none"
+          />
+        ))}
+        {badge && <image href={staticUrl(badge)} {...panelSvgRect(BADGE)} preserveAspectRatio="none" />}
+        <image href={staticUrl('/images/boiler/health-meter-base.webp')} {...panelSvgRect(METER_BASE)} preserveAspectRatio="none" />
+        <polygon points={fillPoints(1)} fill={rgb(frame.backColor)} />
+        {frame.fraction > 0 && (
+          <polygon
+            points={fillPoints(frame.fraction)}
+            fill={rgb(frame.fillColor)}
+            className={frame.layer === BLINKING ? 'boiler-health-blink' : undefined}
+          />
+        )}
+        <image href={staticUrl('/images/boiler/health-meter-frame.webp')} {...panelSvgRect(METER_FRAME)} preserveAspectRatio="none" />
+        <image href={staticUrl('/images/boiler/head.webp')} {...panelSvgRect(HEAD_FRAME)} preserveAspectRatio="none" />
+        {showTurns && turnsGlyphs(String(phaseTurns)).map(({ digit, rect }, index) => (
+          <image key={index} href={staticUrl(`/images/boiler/turns-${digit}.webp`)} {...panelSvgRect(rect)} preserveAspectRatio="none" />
+        ))}
+        <defs>
+          <filter id={shadowId} x="-10%" y="-40%" width="120%" height="180%">
+            <feDropShadow dx="0" dy="0.07" stdDeviation="0.07" floodColor="#000" floodOpacity="0.75" />
+          </filter>
+        </defs>
+        {/* Centered on the fill, between the slanted ends. */}
+        <text
+          x={HP_TEXT_X - PANEL_LEFT}
+          y={PANEL_TOP - HP_TEXT_Z}
+          fontSize={0.82}
+          fontWeight={800}
+          letterSpacing={0.02}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill="#fff"
+          stroke="rgb(0 0 0 / 0.55)"
+          strokeWidth={0.1}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+          filter={`url(#${shadowId})`}
+          style={{ fontVariantNumeric: 'tabular-nums' }}
+          aria-hidden="true"
+        >
+          {Math.round(frame.hp)}<tspan fillOpacity={0.75} dx={0.12}>/</tspan><tspan dx={0.12}>{safeMax}</tspan>
+        </text>
+      </svg>
     </div>
   );
 });
@@ -460,25 +616,6 @@ function DamageBadge({ value, className = '' }: { value: number; className?: str
 }
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
-
-function FireIcon({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className={className}>
-      <path
-        d="M12 22c4.4 0 8-3.4 8-7.8 0-3.1-1.9-5.8-4.8-7.2.3 2.2-.7 3.6-2.1 4.4.3-2.5-.9-5.3-3.6-7.4C9.4 5.1 7 7.8 7 11c0 1.7.7 3.2 1.8 4.3C7.6 15.7 6 14.9 5 13.7 4.4 14.9 4 16.2 4 17.5 4 20.1 7.6 22 12 22Z"
-        stroke="currentColor" strokeWidth="2" strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function ShieldIcon({ className = 'h-4 w-4' }: { className?: string }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className={className}>
-      <path d="M12 22s8-4 8-10V6l-8-4-8 4v6c0 6 8 10 8 10Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 export function BookIcon({ width = 16, height = 16, className = '', isOpen }: { width?: number; height?: number; className?: string; isOpen?: boolean | null }) {
   if (isOpen === true) {
@@ -870,11 +1007,23 @@ type PhaseGroup =
   | { kind: 'neutral'; rounds: number[] }
   | { kind: 'cycle'; firedUp: number[]; defense: number[] };
 
+// The icons from the game's phase badges, without the badge.
+const PHASE_ICONS: Partial<Record<BoilerRoundType, string>> = {
+  fired_up: '/images/boiler/phase-icon-fired-up.webp',
+  defense: '/images/boiler/phase-icon-defensive-strategy.webp',
+  meltdown: '/images/boiler/phase-icon-meltdown.webp',
+};
+
 function RoundTypeIcon({ roundType }: { roundType: BoilerRoundType }) {
-  if (roundType === 'fired_up') return <div className="text-red-200/90"><FireIcon className="h-4 w-4" /></div>;
-  if (roundType === 'meltdown') return <div className="text-red-500 animate-pulse"><FireIcon className="h-5 w-5" /></div>;
-  if (roundType === 'defense') return <div className="text-sky-200/90"><ShieldIcon className="h-4 w-4" /></div>;
-  return <div className="h-4 w-4" />;
+  const icon = PHASE_ICONS[roundType];
+  if (!icon) return null;
+  return (
+    <img
+      src={staticUrl(icon)}
+      alt=""
+      className={`h-5 w-6 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]${roundType === 'meltdown' ? ' animate-pulse' : ''}`}
+    />
+  );
 }
 
 const RoundSlotButton = memo(({
@@ -915,8 +1064,7 @@ const RoundSlotButton = memo(({
     <SelectedGagSlot
       content={tooltip}
       onClick={handleClick}
-      className={`round-slot-btn group relative flex h-10 w-10 items-center justify-center rounded-md border transition-colors cursor-pointer ${isActive ? 'border-emerald-400/70 bg-emerald-500/10' : cell ? 'hover:brightness-75' : 'border-white/10 bg-black/25 hover:bg-black/35'
-        }`}
+      className={`round-slot-btn group relative flex h-10 w-10 items-center justify-center rounded-md border transition-colors cursor-pointer ${isActive ? 'round-slot-active' : cell ? 'hover:brightness-75' : 'round-slot-empty'}`}
       style={cell && track ? { backgroundColor: track.color, borderColor: track.color } : {}}
     >
       {/* Fixed-size container so filled and empty slots are identical dimensions */}
@@ -979,7 +1127,7 @@ function RoundDamage({ roundIndex, stats, gagTracks }: {
 
   return (
     <>
-      <div className="cursor-default text-sm font-black tabular-nums text-red-300"
+      <div className="boiler-round-damage cursor-default text-sm font-black tabular-nums text-red-300"
         onMouseEnter={(event) => show(event.currentTarget)} onMouseLeave={() => setPosition(null)}>
         -{stats.total}
       </div>
@@ -1055,18 +1203,24 @@ function RoundRow({
   const isActiveRound = activeCell.round === roundIndex;
   const isMeltdown = roundType === 'meltdown';
 
+  // Clicking anywhere else on the row selects the round, at its first empty
+  // slot. The slot buttons stay the way to pick a slot by keyboard.
+  const selectRound = (event: React.MouseEvent) => {
+    if (isActiveRound || (event.target as HTMLElement).closest('button')) return;
+    const firstEmpty = round.findIndex(cell => !cell);
+    onSetActiveCell({ round: roundIndex, slot: firstEmpty === -1 ? 0 : firstEmpty });
+  };
+
   return (
     <div
-      className={`rounded-lg border ${isMeltdown
-        ? 'border-red-700/50 bg-[#180609] shadow-[inset_0_0_10px_rgba(127,29,29,0.24)]'
-        : 'border-white/10 bg-black/20'
-        } ${isActiveRound ? 'ring-2 ring-emerald-500/60' : ''}`}
+      className={`round-row-container${isMeltdown ? ' round-row-meltdown' : ''}${isActiveRound ? ' round-row-active' : ' cursor-pointer'}`}
       ref={rowRef}
+      onClick={selectRound}
     >
       <div className="flex items-center gap-[5px] p-[5px]">
         {/* Round number + icon */}
         <div className="w-7 shrink-0 flex flex-col items-center justify-center gap-1">
-          <div className="text-xs font-black text-white tabular-nums">{roundIndex + 1}</div>
+          <div className="boiler-round-number">{roundIndex + 1}</div>
           <RoundTypeIcon roundType={roundType} />
         </div>
 
@@ -1099,9 +1253,10 @@ function RoundRow({
 
 type RoundRowsColumnProps = {
   rounds: number[];
-  label: string;
-  labelColor: string;
-  borderColor: string;
+  /** The phase's name. None for neutral rounds, which have no phase. */
+  label?: string;
+  /** The phase's color and badge. Neutral rounds have no badge in game. */
+  phase: BoilerRoundType;
   grid: SelectedGagCell[][];
   roundStats: RoundStat[];
   activeCell: { round: number; slot: number };
@@ -1112,13 +1267,18 @@ type RoundRowsColumnProps = {
 };
 
 function RoundRowsColumn({
-  rounds, label, labelColor, borderColor,
+  rounds, label, phase,
   grid, roundStats, activeCell, gagTracks,
   onSetActiveCell, onClearSlot, roundRowRefs,
 }: RoundRowsColumnProps) {
   return (
-    <div className={`flex-1 rounded-lg border ${borderColor} p-1.5 space-y-1.5`}>
-      <div className={`text-[10px] font-black uppercase tracking-widest ${labelColor} px-1`}>{label}</div>
+    <div className={`boiler-phase-panel boiler-phase-panel--${phase} flex-1 p-1.5 space-y-1.5`}>
+      {label && (
+        <div className="boiler-phase-label">
+          {PHASE_BADGES[phase] && <img src={staticUrl(PHASE_BADGES[phase])} alt="" className="h-5 w-auto" />}
+          {label}
+        </div>
+      )}
       {rounds.map((roundIndex) => (
         <RoundRow
           key={roundIndex}
@@ -1151,20 +1311,19 @@ function RoundPhaseGroup({
 }) {
   if (group.kind === 'neutral') {
     return (
-      <div className="flex flex-col gap-1 m-1 w-[380px] max-w-full">
-        {group.rounds.map((roundIndex) => (
-          <RoundRow
-            key={roundIndex}
-            roundIndex={roundIndex}
-            round={grid[roundIndex]}
-            stats={roundStats[roundIndex]}
-            activeCell={activeCell}
-            gagTracks={gagTracks}
-            onSetActiveCell={onSetActiveCell}
-            onClearSlot={onClearSlot}
-            rowRef={(el) => { roundRowRefs.current[roundIndex] = el; }}
-          />
-        ))}
+      // Half width, like one phase column.
+      <div className="flex w-[calc(50%-3px)]">
+        <RoundRowsColumn
+          rounds={group.rounds}
+          phase="neutral"
+          grid={grid}
+          roundStats={roundStats}
+          activeCell={activeCell}
+          gagTracks={gagTracks}
+          onSetActiveCell={onSetActiveCell}
+          onClearSlot={onClearSlot}
+          roundRowRefs={roundRowRefs}
+        />
       </div>
     );
   }
@@ -1187,8 +1346,7 @@ function RoundPhaseGroup({
       <RoundRowsColumn
         rounds={group.firedUp}
         label={firedUpLabel}
-        labelColor={isFiredUpFullyMeltdown ? 'text-red-300' : 'text-red-300/80'}
-        borderColor={isFiredUpFullyMeltdown ? 'border-red-700/60 bg-[#21080c]' : 'border-red-500/20 bg-red-900'}
+        phase={isFiredUpFullyMeltdown ? 'meltdown' : 'fired_up'}
         grid={grid}
         roundStats={roundStats}
         activeCell={activeCell}
@@ -1200,8 +1358,7 @@ function RoundPhaseGroup({
       <RoundRowsColumn
         rounds={group.defense}
         label={defenseLabel}
-        labelColor={isDefenseFullyMeltdown ? 'text-red-300' : 'text-sky-300/80'}
-        borderColor={isDefenseFullyMeltdown ? 'border-red-700/60 bg-[#21080c]' : 'border-sky-500/20 bg-sky-900'}
+        phase={isDefenseFullyMeltdown ? 'meltdown' : 'defense'}
         grid={grid}
         roundStats={roundStats}
         activeCell={activeCell}
@@ -1246,24 +1403,24 @@ function RoundsPanel({
   return (
     <section className="boiler-rounds rounded-xl bg-black/40 p-2 flex flex-col min-w-0 h-full relative">
       {/* Header: health bar */}
-      <div className="boiler-rounds-header my-4 flex items-center justify-center h-[50px] relative">
-        <div className="boiler-summary-health relative h-[50px] w-[380px] max-w-full">
-          <MultiLayerBoilerHealthBar remaining={remainingHp} max={maxHp} stars={stars} />
-          <div className="absolute inset-0 flex items-center justify-center text-sm font-black tabular-nums text-white drop-shadow-[0_1px_1px_rgba(0,0,0,1)]">
-            {remainingHp} / {maxHp}
-          </div>
+      <div className="boiler-rounds-header my-4 flex items-center justify-center relative">
+        <div className="boiler-summary-health relative w-[380px] min-w-[260px] max-w-full">
+          <MultiLayerBoilerHealthBar
+            remaining={remainingHp}
+            max={maxHp}
+            stars={stars}
+            {...getBoilerPhase(roundStats, remainingHp > 0 ? activeCell.round : -1)}
+            className="w-full"
+          />
         </div>
         <div className="absolute right-4 top-1/2 -translate-y-1/2">
           <button
             type="button"
             onClick={onClearAll}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-red-600 bg-red-500 text-white transition-colors hover:bg-red-600 active:scale-95 cursor-pointer"
-            title="Reset gag choices"
+            className="boiler-metal-btn boiler-metal-btn--danger"
+            title="Clear gag choices"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M 4.5 16.5 A 9 9 0 1 0 12 3 a 9.75 9.75 0 0 0 -6.74 2.74 L 3 8" />
-              <path d="M3 3v5h5" />
-            </svg>
+            Clear
           </button>
         </div>
       </div>

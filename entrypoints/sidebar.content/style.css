@@ -240,6 +240,124 @@
   .boiler-calc-container { flex-direction: column; }
 }
 
+/* Boiler round rows: recessed into their panel, like the boss panel's empty meter. */
+.round-row-container {
+  border-radius: 0.5rem;
+  border: 1px solid rgb(0 0 0 / 0.45);
+  background: linear-gradient(rgb(0 0 0 / 0.34), rgb(0 0 0 / 0.2));
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.45), 0 1px 0 rgb(255 255 255 / 0.08);
+}
+/* The selected round and slot in the phase badges' yellow, which stands out
+   on the red, blue and Meltdown panels alike. */
+.round-row-active { box-shadow: 0 0 0 2px rgb(252 252 123 / 0.9), 0 0 14px rgb(252 252 123 / 0.35); }
+.round-row-meltdown {
+  border-color: rgb(185 28 28 / 0.5);
+  background: #180609;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5), inset 0 0 10px rgba(127, 29, 29, 0.24), 0 1px 0 rgb(255 255 255 / 0.06);
+}
+.round-row-meltdown.round-row-active { box-shadow: 0 0 0 2px rgb(252 252 123 / 0.9), 0 0 14px rgb(252 252 123 / 0.35); }
+.round-slot-active {
+  border-color: rgb(252 252 123 / 0.9);
+  background: rgb(252 252 123 / 0.14);
+  box-shadow: 0 0 8px rgb(252 252 123 / 0.3);
+}
+.round-slot-empty {
+  border-color: rgb(0 0 0 / 0.4);
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.45), 0 1px 0 rgb(255 255 255 / 0.07);
+}
+.round-slot-empty:hover { background: rgb(0 0 0 / 0.4); }
+
+/* The Boiler's health meter under 5%: like the game, the red fill dims to half
+   and back over a second, then holds bright red for a second. */
+@keyframes boiler-health-blink {
+  0%, 50%, 100% { fill: rgb(255 0 0); }
+  25% { fill: rgb(127.5 0 0); }
+}
+.boiler-health-blink { animation: boiler-health-blink 2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .boiler-health-blink { animation: none; }
+}
+
+/* The Boiler's Clear: a plate in the boss panel's warm silver, with its dark edge. */
+.boiler-metal-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #4e4442;
+  border-radius: 8px;
+  background: linear-gradient(#ece9e6, #cdc8c4 45%, #b5aea8 80%, #9a908a);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), inset 0 -1px 0 rgb(0 0 0 / 0.25), 0 2px 4px rgb(0 0 0 / 0.45);
+  color: #2b2522;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.45);
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.1s;
+}
+.boiler-metal-btn:hover { filter: brightness(1.07); }
+.boiler-metal-btn:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.4);
+}
+.boiler-metal-btn:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+.boiler-metal-btn--danger {
+  border-color: #4a0f0f;
+  background: linear-gradient(#e86a6a, #c93535 45%, #a82424 80%, #861a1a);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -1px 0 rgb(0 0 0 / 0.3), 0 2px 4px rgb(0 0 0 / 0.45);
+  color: #fff;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.45);
+}
+
+/* Boiler round phases: each phase's color as a panel, with a faint dark edge and shadow. */
+.boiler-phase-panel {
+  position: relative;
+  border: 1px solid rgb(0 0 0 / 0.6);
+  border-radius: 12px;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.07), rgb(0 0 0 / 0.2)),
+    var(--phase-color);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 3px 8px rgb(0 0 0 / 0.5);
+}
+.boiler-phase-panel--fired_up { --phase-color: #7f1d1d; }
+.boiler-phase-panel--defense { --phase-color: #0c4a6e; }
+.boiler-phase-panel--meltdown { --phase-color: #21080c; }
+/* Neutral rounds (1 to 3 stars): a warm grey from the panel's metal, with no label. */
+.boiler-phase-panel--neutral { --phase-color: #45403c; }
+.boiler-phase-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
+}
+.boiler-phase-label img { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.5)); }
+
+/* A round's number on a small silver plate. */
+.boiler-round-number {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid #4e4442;
+  border-radius: 5px;
+  background: linear-gradient(#ece9e6, #cdc8c4 50%, #a69e98);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 1px 2px rgb(0 0 0 / 0.5);
+  color: #2b2522;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.boiler-round-damage { text-shadow: 0 1px 2px rgb(0 0 0 / 0.8); }
+
 /* ToonCalc's compact sizes. The book panel is never wider than 1440px, so
    they always apply here, not only on small screens like on the website. */
 @media (min-width: 768px) {
