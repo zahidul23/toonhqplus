@@ -1,5 +1,6 @@
 /* Tailwind v4 - WXT will replace :root with :host when injecting into Shadow DOM */
 @import "tailwindcss";
+@import "../lib/groupCards/payout-chart.css";
 
 @font-face {
   font-family: 'Fredoka One';

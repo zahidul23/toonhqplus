@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { payoutRun, type PayoutRun } from '../lib/groupCards/payoutChart';
+import type { FacilityId } from '../lib/groupCards/payouts';
+import { PayoutHint } from './components/PayoutHint';
 import { getSetting, setSetting } from './db';
 import type { ToonTrackerData } from './tracker';
 import { browser } from 'wxt/browser';
@@ -268,12 +271,16 @@ function SummonIcon({ active, type }: { active: boolean, type: 'cog' | 'bldg' | 
   );
 }
 
-const FACILITIES_DATA: Record<string, { items: { name: string; val: number }[] }> = {
-  sell: { items: [{ name: 'Long Steel', val: 1630 }, { name: 'Short Steel, +5 Battles', val: 1503 }, { name: 'Short Steel, +4 Battles', val: 1376 }, { name: 'Short Steel, +3 Battles', val: 1249 }, { name: 'Short Steel, +2 Battles', val: 1121 }, { name: 'Short Steel, +1 Battle', val: 994 }, { name: 'Short Steel', val: 867 }, { name: 'Long Scrap', val: 638 }, { name: 'Short Scrap, +5 Battles', val: 590 }, { name: 'Short Scrap, +4 Battles', val: 542 }, { name: 'Short Scrap, +3 Battles', val: 494 }, { name: 'Short Scrap, +2 Battles', val: 446 }, { name: 'Short Scrap, +1 Battle', val: 398 }, { name: 'Short Scrap', val: 350 }, { name: 'Cog Building', val: 300 }] },
-  cash: { items: [{ name: 'Bullion Mint', val: 1850 }, { name: 'Bullion Mint, Minimal', val: 1626 }, { name: 'Coin Mint', val: 807 }, { name: 'Coin Mint, Minimal', val: 702 }, { name: 'Cog Building', val: 300 }] },
-  law: { items: [{ name: 'Senior Wing', val: 2082 }, { name: 'Senior Wing, Minimal', val: 1854 }, { name: 'Junior Wing', val: 889 }, { name: 'Junior Wing, Minimal', val: 781 }, { name: 'Cog Building', val: 300 }] },
-  boss: { items: [{ name: 'Final Fringe', val: 2305 }, { name: 'Final Fringe, Minimal', val: 2097 }, { name: 'First Fairway', val: 975 }, { name: 'First Fairway, Minimal', val: 882 }, { name: 'Cog Building', val: 300 }] }
-};
+const COG_BUILDING = { name: 'Cog Building', val: 300, runs: [] as PayoutRun[] };
+const factoryRuns = (id: FacilityId) => [6, 5, 4, 3, 2, 1, 0].map(battles => payoutRun(id, battles));
+const fullAndMinimal = (...ids: FacilityId[]) => ids.flatMap(id => [payoutRun(id), payoutRun(id, 'shorter')]);
+/** Average rewards, biggest first. */
+const FACILITIES_DATA = Object.fromEntries(Object.entries({
+  sell: [...factoryRuns('steel'), ...factoryRuns('scrap')],
+  cash: fullAndMinimal('bullion', 'coin'),
+  law: fullAndMinimal('senior', 'junior'),
+  boss: fullAndMinimal('fringe', 'fairway'),
+}).map(([dept, runs]) => [dept, [...runs.map(run => ({ name: run.name, val: run.payout[0], runs: [run] })), COG_BUILDING]]));
 
 interface ToonHeaderProps {
   isExpanded: boolean;
@@ -1310,7 +1317,7 @@ const STAT_LABELS: Record<string, { short: string, long: string }> = {
 };
 
 const SuitRecommendations = ({ dept, remaining, statName, colors }: { dept: string, remaining: number, statName: string, colors: any }) => {
-  const items = FACILITIES_DATA[dept]?.items || [];
+  const items = FACILITIES_DATA[dept] || [];
   const highest = items[0];
   if (!highest) return null;
 
@@ -1333,11 +1340,11 @@ const SuitRecommendations = ({ dept, remaining, statName, colors }: { dept: stri
       {rows.map((row: any, i: number) => (
         <div key={i} className="flex justify-between items-center text-[10.5px] font-medium opacity-80" style={{ color: colors.text }}>
           <span className="truncate">{row.name}</span>
-          <span className="shrink-0 ml-2">~ {row.val} {statName}</span>
+          <PayoutHint runs={row.runs} className="shrink-0 ml-2">~{row.val.toLocaleString()} {statName}</PayoutHint>
         </div>
       ))}
       <div className="pt-1 mt-1 border-t border-white/10 text-right text-[11.5px] font-black" style={{ color: colors.text }}>
-        <span className="text-left">Total</span> <span style={{ color: colors.accent }}>{total.toLocaleString()} {statName}</span>
+        <span className="text-left">Total</span> <span style={{ color: colors.accent }}>~{total.toLocaleString()} {statName}</span>
       </div>
     </div>
   );
