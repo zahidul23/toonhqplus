@@ -9,6 +9,7 @@ import { getNativeBridge } from './nativeBridge';
 import { createNativeGroupTracker } from './nativeGroupTracker';
 import { pageFetch } from './pageFetch';
 import './style.css';
+import { startGroupCards } from './groupCards';
 import { DISPLAY_MODE_SETTING } from '../lib/displayMode';
 import {
   openDB,
@@ -1512,6 +1513,7 @@ function applyNavbarCustomization(config: { pinned: string[], dropdown: string[]
 }
 
 const groupsState: Record<number, any> = {};
+let groupCards: ReturnType<typeof startGroupCards> | null = null;
 let toonyToonsMemory = new Set<string>();
 let stinkyToonsMemory = new Set<string>();
 const activeToons: Record<string, any> = {};
@@ -1737,9 +1739,21 @@ function enableBossTooltip(anchor: HTMLElement) {
   anchor.addEventListener('blur', hideDistrictTooltip);
 }
 
+// Group card styles redraw their contents, so their boss rewards are watched
+// from the page instead of one by one.
+function handleGroupCardBossTip(event: Event) {
+  const anchor = (event.target as Element | null)?.closest?.<HTMLElement>('[data-boss-tip]');
+  if (!anchor || anchor.contains((event as MouseEvent).relatedTarget as Node | null)) return;
+  if (event.type === 'mouseout' || event.type === 'focusout') return hideDistrictTooltip();
+  anchor.dataset.groupId = anchor.closest<HTMLElement>('.thqp-card')?.dataset.groupId ?? '';
+  showBossTooltip(anchor);
+}
+
 // Show the live CEO/CJ tier next to each Groups page card's name so players
 // can see it without opening the group. Uses the same averaging as the dialog.
 function applyBossTierTags() {
+  // Our own cards replace their contents when a group changes.
+  if (activeDistrictTooltipAnchor && !activeDistrictTooltipAnchor.isConnected) hideDistrictTooltip();
   document.querySelectorAll<HTMLElement>('.groups-list-item').forEach(groupCard => {
     const groupId = Number(groupCard.getAttribute('group-id'));
     const tier = bossInfoEnabled && groupId ? getGroupBossTier(groupsState[groupId]) : null;
@@ -1800,6 +1814,7 @@ async function refreshSavedToonGroupHighlights(savedToonLists?: SavedToonLists) 
 
   toonyToonsMemory = new Set(favorites);
   stinkyToonsMemory = new Set(blocked);
+  groupCards?.setSavedToons(favorites, blocked);
   applyCurrentGroupHighlights();
 }
 
@@ -2097,6 +2112,11 @@ export default defineContentScript({
     // Toon/group history synchronization below.
     injectVueLogger();
     scheduleDistrictIndicators();
+    groupCards = startGroupCards(ctx);
+    groupCards.setSavedToons(toonyToonsMemory, stinkyToonsMemory);
+    const bossTipEvents = ['mouseover', 'mouseout', 'focusin', 'focusout'];
+    bossTipEvents.forEach(type => document.addEventListener(type, handleGroupCardBossTip));
+    ctx.onInvalidated(() => bossTipEvents.forEach(type => document.removeEventListener(type, handleGroupCardBossTip)));
 
     window.addEventListener('pointerdown', hideDistrictTooltip, true);
     window.addEventListener('scroll', hideDistrictTooltip, true);

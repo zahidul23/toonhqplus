@@ -33,6 +33,7 @@ import {
   type ToonId,
   type SavedToonDataSnapshot,
 } from './db';
+import { GroupCardSettings } from './components/GroupCardSettings';
 import { DISPLAY_MODE_SETTING, normalizeDisplayMode, type DisplayMode } from '../lib/displayMode';
 import { buildSavedToonMap, withSavedToonLock } from './savedToonRecords';
 import { SavedToonSyncStatus } from './SavedToonSyncStatus';
@@ -2655,6 +2656,8 @@ export function SidebarApp() {
                           ))}
                         </div>
                       </div>
+
+                      <GroupCardSettings />
 
                       <div className="flex items-center justify-between rounded-lg bg-black/20 p-2.5 border border-white/5">
                         <div className="flex flex-col flex-1 mr-4">

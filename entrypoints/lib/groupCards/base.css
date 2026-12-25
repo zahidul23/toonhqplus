@@ -1,0 +1,14 @@
+/* Shared by every ToonHQ+ group card style. A style's own rules go in styles/. */
+
+/* ToonHQ's cards stay in the page, hidden, once ours is ready to take over. */
+html[data-thqp-cards] .groups-list-item.thqp-card-ready > .info-card { display: none; }
+/* ToonHQ slides its cards around when the list changes, measured on the hidden ones. We do our own. */
+html[data-thqp-cards] .groups-list-item { transition: opacity .2s; }
+html[data-thqp-cards] .groups-list-leave-active { visibility: hidden; }
+
+/* The message shown after leaving, or when ToonHQ refuses. */
+.thqp-card-toast { position: fixed; z-index: 100000; left: 50%; bottom: 28px; max-width: min(92vw, 460px); transform: translate(-50%, 30px); opacity: 0; pointer-events: none; background: #12271b; color: #fff; padding: 11px 16px; border-radius: 10px; font: 400 15px/1.35 Roboto, sans-serif; transition: transform .16s ease-out, opacity .16s; }
+.thqp-card-toast.is-up { transform: translate(-50%, 0); opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .thqp-card-toast { transition: none; }
+}

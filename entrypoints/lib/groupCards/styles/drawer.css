@@ -1,0 +1,266 @@
+/* The Drawer group card style: the group on the card, who is in it on a drawer behind the card. */
+
+/* The gaps between columns shrink with the Tightness slider; the outer edges stay in line with the page. */
+@media (min-width: 768px) {
+  html[data-thqp-cards="drawer"] .row:has(> .groups-list-item) { margin-left: calc(-15px + 7px * var(--thqp-card-tight, .5)); margin-right: calc(-15px + 7px * var(--thqp-card-tight, .5)); }
+  html[data-thqp-cards="drawer"] .groups-list-item { padding-left: calc(15px - 7px * var(--thqp-card-tight, .5)); padding-right: calc(15px - 7px * var(--thqp-card-tight, .5)); }
+}
+
+/* Department colours are taken from the metal of each cog emblem. */
+.tcl {
+  --dept: #408258; --ink: #1c2a22; --soft: #5a6a60; --card: #fcfcfc; --tray: #e2eee4;
+  --go: #27a567; --alarm: #cf3535; --gold: #ffc93d;
+  position: relative; box-sizing: border-box; color: var(--ink); cursor: pointer;
+  font: 400 13px/1.25 Roboto, sans-serif; text-align: left; container-type: inline-size;
+}
+.tcl * { box-sizing: border-box; }
+.tcl.d-sell { --dept: #84475a; }
+.tcl.d-cash { --dept: #3b7232; }
+.tcl.d-law { --dept: #435f8c; }
+.tcl.d-boss { --dept: #735d3c; }
+/* Trolley, golf, racing and buildings of any department: graphite, so they don't read as Cashbot. (Not "d-none": ToonHQ's Bootstrap hides that.) */
+.tcl.d-neutral { --dept: #4b555b; }
+.tcl h3 {
+  margin: 0; font: 400 20px/1.15 "ToonHQ Impress", Roboto, sans-serif; color: var(--dept);
+}
+.tcl b { font-weight: 700; }
+.tcl i { font-style: normal; }
+.tcl button { font: inherit; border: 0; margin: 0; cursor: pointer; }
+.tcl button:focus-visible { outline: 3px solid #10261a; outline-offset: 2px; }
+.tcl-i { width: 16px; height: 16px; flex: none; display: block; }
+.tcl-img { background: #35533f center top / cover; position: relative; flex: none; }
+
+/* Pieces */
+.tcl-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.tcl-tags span { font: 700 12px/18px "Roboto Condensed", sans-serif; padding: 0 6px; border-radius: 4px; background: #e6ebe7; color: #33443a; white-space: nowrap; }
+.tcl-extras { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; color: var(--soft); font-size: 12px; }
+.tcl-extras > span { display: inline-flex; align-items: center; gap: 3px; }
+.tcl-extras .tcl-i { width: 14px; height: 14px; }
+/* Same shape and red as the population badge it sits next to. */
+.tcl-mute { display: grid; place-items: center; width: 21px; height: 15px; flex: none; border-radius: 5px; background: #dc2626; color: #fff; margin: 0 -3px 0 1px; }
+.tcl-mute .tcl-i { width: 13px; height: 13px; }
+
+/* Seats */
+.tcl-seats { display: inline-flex; align-items: center; gap: 4px; }
+.tcl-seat {
+  width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; position: relative;
+  font: 700 12px/1 "Roboto Condensed", sans-serif; background: #fff; box-shadow: 0 0 0 2px #fff;
+}
+.tcl-seats.is-big { gap: 0; }
+.tcl-seats.is-big .tcl-seat { width: 24px; height: 24px; margin-right: -3px; }
+.tcl-seat.is-toon { overflow: hidden; background: #a9d8f2; }
+.tcl-seat.is-toon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tcl-seat.is-more { background: #6d8f7a; color: #fff; }
+/* No picture: same look as ToonHQ's own missing toon. The picture is the faded part, so the circle carries the grey. */
+.tcl-seat:has(> .tcl-nopic), .tcl-me:has(> .tcl-nopic) { background: #cacaca; overflow: hidden; }
+.tcl .tcl-seat img.tcl-nopic { width: 100%; height: 100%; padding: 10%; object-fit: contain; border-radius: 50%; opacity: .2; display: block; background: none; animation: none; }
+.tcl .tcl-seat.is-open { background: rgba(255, 255, 255, .55); border: 2px dashed #6b9379; box-shadow: none; padding: 0; }
+.tcl button.tcl-seat.is-open::after { content: ""; position: absolute; inset: -6px -2px; }
+.tcl .tcl-seat.is-ghost { background: var(--go); border: 0; box-shadow: 0 0 0 2px #fff; }
+.tcl .tcl-seat.is-ghost::before { content: "+1"; color: #fff; font: 700 11px/1 "Roboto Condensed", sans-serif; }
+.tcl-seat.is-you { background: var(--go); color: #fff; font-size: 11px; }
+
+/* Join fills the whole right side of the open tray, edge to edge. */
+.tcl-tray { --join: 96px; }
+.tcl .tcl-btn {
+  position: absolute; right: 0; top: 12px; bottom: 0; width: var(--join); padding: 0 4px; border-radius: 0 0 12px 0;
+  display: grid; place-items: center; background: var(--go); color: #fff; box-shadow: inset 2px 0 0 rgba(255, 255, 255, .22);
+  font: 400 21px/1 "Luckiest Guy", sans-serif; letter-spacing: .4px; text-align: center; user-select: none; transition: background .12s, opacity .1s;
+}
+.tcl .tcl-btn > span { padding-top: .16em; transition: transform .12s; }
+.tcl button.tcl-btn:hover { background: #1f8f58; }
+.tcl button.tcl-btn:hover > span { transform: scale(1.07); }
+.tcl button.tcl-btn:active > span { transform: scale(.96); }
+.tcl button.tcl-btn.is-in { background: #33443a; }
+.tcl button.tcl-btn.is-in:hover { background: #1f2d25; }
+.tcl button.tcl-btn:disabled { cursor: progress; opacity: .75; font-size: 16px; }
+.tcl .tcl-btn.is-none { background: rgba(0, 0, 0, .12); color: var(--soft); box-shadow: none; cursor: default; }
+.tcl button.tcl-btn:focus-visible { outline-offset: -4px; outline-color: #fff; }
+
+/* A full group fades back and loses its colour until you point at it. Your own group never does. */
+.tcl.is-fullgroup { opacity: .66; transition: opacity .15s; }
+.tcl.is-fullgroup > .tcl-body, .tcl.is-fullgroup > .tcl-well { filter: grayscale(1) brightness(.9); }
+.tcl.tcl-tabs.is-fullgroup:not(:hover) .tcl-tab { background: #55605a; --under: #55605a; }
+.tcl.is-fullgroup:hover, .tcl.is-fullgroup:has(:focus-visible) { opacity: 1; }
+.tcl.is-fullgroup:hover > *, .tcl.is-fullgroup:has(:focus-visible) > * { filter: none; }
+
+/* ---- Tabs ---- */
+.tcl-tabs { --lip: calc(12px - 3px * var(--thqp-card-tight, .5)); padding: calc(30px - 8px * var(--thqp-card-tight, .5)) 0 0; margin: calc(4px - 4px * var(--thqp-card-tight, .5)) 0 calc(var(--lip) + calc(14px - 9px * var(--thqp-card-tight, .5))); }
+.tcl-tabs:hover, .tcl-tabs:has(:focus-visible) { z-index: 20; }
+.tcl-tabs .tcl-top { position: absolute; top: calc(2px - 2px * var(--thqp-card-tight, .5)); left: 12px; right: 12px; height: calc(28px - 6px * var(--thqp-card-tight, .5)); display: flex; align-items: flex-end; gap: 6px; }
+.tcl-tabs .tcl-tab { --under: var(--dept); background: var(--dept); color: #fff; height: calc(25px - 5px * var(--thqp-card-tight, .5)); padding: 0 calc(11px - 2px * var(--thqp-card-tight, .5)); border-radius: 9px 9px 0 0; display: flex; align-items: center; min-width: 0; flex: 0 1000 auto; }
+.tcl-tabs .tcl-body { display: flex; min-height: calc(96px - 34px * var(--thqp-card-tight, .5)); background: var(--card); border-radius: 12px; overflow: hidden; box-shadow: 0 3px 6px rgba(0, 0, 0, .18); position: relative; z-index: 1; }
+.tcl-tabs .tcl-img { width: calc(84px - 12px * var(--thqp-card-tight, .5)); }
+/* Title, tags, then location, centered as one block so cards without tags don't look bottom-empty. */
+.tcl-tabs .tcl-main { flex: 1; min-width: 0; padding: 0 calc(11px - 2px * var(--thqp-card-tight, .5)); display: flex; flex-direction: column; justify-content: center; }
+.tcl-place { display: flex; align-items: center; gap: 5px; margin-top: calc(4px - 3px * var(--thqp-card-tight, .5)); color: var(--soft); font: 400 14px/calc(16px - 2px * var(--thqp-card-tight, .5)) Roboto, sans-serif; }
+.tcl-tags + .tcl-place { margin-top: calc(6px - 4px * var(--thqp-card-tight, .5)); }
+.tcl-place img { width: calc(16px - 2px * var(--thqp-card-tight, .5)); height: calc(16px - 2px * var(--thqp-card-tight, .5)); flex: none; object-fit: contain; filter: drop-shadow(0 0 1px rgba(20, 30, 40, .6)); }
+.tcl-place span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tcl-tabs .tcl-main .tcl-tags { display: flex; margin-top: calc(4px - 2px * var(--thqp-card-tight, .5)); row-gap: calc(4px - 2px * var(--thqp-card-tight, .5)); }
+.tcl-tabs h3 { font-size: calc((22px - 2px * var(--thqp-card-tight, .5)) * var(--fit, 1)); font-size: round(calc((22px - 2px * var(--thqp-card-tight, .5)) * var(--fit, 1)), 1px); }
+/* The longest titles, when an invasion takes some of their room. */
+.tcl-tabs h3.is-long { --fit: .86; }
+/* ToonHQ only loads the condensed face in bold, which clogs at this size. */
+.tcl-tabs .tcl-main .tcl-tags span { font: 700 12px/calc(18px - 2px * var(--thqp-card-tight, .5)) Roboto, sans-serif; }
+.tcl .tcl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The right column. Fires, lawyers and invasions share one width, so titles get the same room. */
+.tcl-body { --side: calc(84px - 4px * var(--thqp-card-tight, .5)); }
+.tcl-hero { flex: 0 0 var(--side); display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--dept); }
+.tcl-hero b { font: 400 calc(26px - 4px * var(--thqp-card-tight, .5))/1 "Luckiest Guy", sans-serif; padding-top: .16em; }
+.tcl-emblem { width: calc(32px - 4px * var(--thqp-card-tight, .5)); height: auto; display: block; }
+.tcl-slip { width: calc(31px - 4px * var(--thqp-card-tight, .5)); height: auto; display: block; }
+.tcl-tabs .tcl-main .tcl-tags .is-ready { background: var(--gold); color: #3b2900; }
+
+/* Invasion: building on the left, whoever has moved in on the right. */
+.tcl-guest { position: relative; flex: 0 0 var(--side); min-width: 0; display: flex; align-items: flex-end; background: var(--foe); color: #fff; clip-path: polygon(11px 0, 100% 0, 100% 100%, 0 100%); text-align: center; }
+.tcl-guest.foe-sell { --foe: #84475a; } .tcl-guest.foe-cash { --foe: #3b7232; } .tcl-guest.foe-law { --foe: #435f8c; } .tcl-guest.foe-boss { --foe: #735d3c; }
+.tcl-guest .tcl-face { position: absolute; top: 0; left: calc(50% + 4px); width: calc(62px - 20px * var(--thqp-card-tight, .5)); height: calc(62px - 20px * var(--thqp-card-tight, .5)); transform: translateX(-50%); object-fit: contain; }
+/* The name takes as many lines as it needs; the fade behind it grows with it. */
+.tcl-foe { position: relative; flex: 1; min-width: 0; padding: 12px 3px calc(4px - 2px * var(--thqp-card-tight, .5)) 12px; background: linear-gradient(transparent, var(--foe) 14px); }
+.tcl-guest b { display: block; font: 700 13px/calc(13px - 1px * var(--thqp-card-tight, .5)) "Roboto Condensed", sans-serif; text-wrap: balance; }
+.tcl-guest i { display: block; font: 400 12px/calc(13px - 1px * var(--thqp-card-tight, .5)) "Roboto Condensed", sans-serif; }
+
+/* The bright blue sky behind every building picture shouts over the card colours, so it is toned down. */
+.tcl-tabs.k-building .tcl-img { filter: saturate(.5); }
+
+/* Being in a group is the green dot on the tab. */
+.tcl-here { width: 11px; height: 11px; border-radius: 50%; background: #45e07f; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .28); }
+
+/* Right tab: the district and how busy it is. The count's colour says how full it is. */
+.tcl-tabs .tcl-tab.tcl-where { flex: 0 1 auto; margin-left: auto; gap: 6px; white-space: nowrap; }
+.tcl-tabs .tcl-tab:not(.tcl-where) { flex: none; }
+.tcl-tab.tcl-where b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tcl-crowd { margin: 0 -3px 0 1px; padding: 0 5px; border-radius: 5px; font: 700 12px/15px "Roboto Condensed", sans-serif; font-variant-numeric: tabular-nums; }
+.tcl-crowd.is-quiet { background: #2563eb; } .tcl-crowd.is-ideal { background: #168653; } .tcl-crowd.is-full { background: #dc2626; }
+
+/* Left tab: green dot, saved toons, then messages and sync. */
+.tcl-tab { gap: 9px; } .tcl-tab > * { flex: none; }
+.tcl-tab .tcl-tags { flex-wrap: nowrap; } .tcl-tab .tcl-tags span { line-height: 16px; }
+.tcl-tab .tcl-extras { margin: 0; font-size: 13px; }
+.tcl .tcl-tab .tcl-extras, .tcl .tcl-tab .tcl-extras span { color: inherit; }
+.tcl-tab .tcl-extras .tcl-i { width: 15px; height: 15px; } .tcl-tab .tcl-extras .is-unsynced .tcl-i { width: 19px; height: 19px; margin: 0 -2px; }
+
+/* Promotion: what you have in the department's strong colour, then what this run adds in a softer shade of it.
+   The part that depends on how the run goes is striped and moves. */
+@keyframes tcl-drift { to { background-position: 17.65px 0; } }
+@keyframes tcl-unsure { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.tcl-tabs .tcl-body > .tcl-promo { --bar: calc(18px - 4px * var(--thqp-card-tight, .5)); position: relative; flex: 0 0 var(--bar); --gain: color-mix(in srgb, var(--dept) 52%, var(--card)); }
+.tcl-fill { position: absolute; inset: 0 0 0 auto; width: var(--bar); overflow: hidden; background: var(--track, #d3dcd5); }
+.tcl-fill i { position: absolute; left: 0; right: 0; background: var(--dept); }
+.tcl-fill .is-gain { background: var(--gain); }
+.tcl-fill .is-maybe { min-height: 6px; background: repeating-linear-gradient(115deg, var(--gain) 0 4px, transparent 4px 8px) 0 0 / 17.65px 100%; animation: tcl-drift .9s linear infinite, tcl-unsure 1.8s ease-in-out infinite; }
+
+/* ---- Department Light and Department Dark ----
+   --tile is the exact colour of the matching Cog Gallery tile and --edge is that tile's rim. */
+.tcl-tabs.d-sell { --lt: #e1c6ed; --lt-edge: #c3aece; --dk: #695076; --dk-edge: #5c4667; --deep: #54306a; }
+.tcl-tabs.d-cash { --lt: #c7ecc2; --lt-edge: #afcdac; --dk: #56754f; --dk-edge: #496544; --deep: #2b5723; }
+.tcl-tabs.d-law { --lt: #c2d7f4; --lt-edge: #abbbd7; --dk: #505f75; --dk-edge: #445367; --deep: #284675; }
+.tcl-tabs.d-boss { --lt: #e1ccb3; --lt-edge: #c4b39d; --dk: #76654f; --dk-edge: #665947; --deep: #5b4122; }
+.tcl-tabs.d-neutral { --lt: #d5dbde; --lt-edge: #b7bfc3; --dk: #485156; --dk-edge: #3b4347; --deep: #333c41; }
+:is(.th-light, .th-dark) .foe-sell { --foe-dk: #695076; }
+:is(.th-light, .th-dark) .foe-cash { --foe-dk: #56754f; }
+:is(.th-light, .th-dark) .foe-law { --foe-dk: #505f75; }
+:is(.th-light, .th-dark) .foe-boss { --foe-dk: #76654f; }
+
+.tcl-tabs.th-light { --card: var(--lt); --edge: var(--lt-edge); --dept: var(--deep); --tab: var(--dk); --soft: #2c3a33; --chip: rgba(255, 255, 255, .62); --chip-ink: #24322a; --track: rgba(255, 255, 255, .6); --tray: color-mix(in srgb, var(--lt) 84%, #000); }
+.tcl-tabs.th-dark { --card: var(--dk); --edge: var(--dk-edge); --dept: var(--lt); --tab: color-mix(in srgb, var(--dk) 76%, #000); --ink: #fff; --soft: #eef2ef; --chip: rgba(0, 0, 0, .3); --chip-ink: #fff; --track: rgba(0, 0, 0, .36); --tray: color-mix(in srgb, var(--dk) 66%, #000); }
+.tcl-tabs:is(.th-light, .th-dark) .tcl-body::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--edge); pointer-events: none; }
+.tcl-tabs:is(.th-light, .th-dark) .tcl-tab { background: var(--tab); --under: var(--tab); }
+.tcl-tabs:is(.th-light, .th-dark) .tcl-main .tcl-tags span, .tcl-tabs.th-dark .tcl-tab .tcl-tags span { background: var(--chip); color: var(--chip-ink); }
+.tcl-tabs.th-light .tcl-guest { --foe: var(--foe-dk); }
+.tcl-tabs.th-dark .tcl-guest { --foe: color-mix(in srgb, var(--foe-dk) 70%, #000); }
+.tcl-tabs:is(.th-light, .th-dark) .tcl-pips .is-taken { background: var(--dept); }
+.tcl-tabs:is(.th-light, .th-dark) .tcl-pips i { box-shadow: none; }
+.tcl-tabs.th-light .tcl-pips i:not([class]) { background: rgba(255, 255, 255, .8); }
+.tcl-tabs.th-dark .tcl-pips i:not([class]) { background: rgba(0, 0, 0, .38); }
+.tcl-tabs:is(.th-light, .th-dark) .tcl-pips .is-you { background: #27a567; }
+.tcl-tabs.th-dark .tcl-seat:not(.is-open) { color: #1c2a22; }
+.tcl-tabs.th-dark .tcl-seat.is-more, .tcl-tabs.th-dark .tcl-seat.is-you { color: #fff; }
+.tcl-tabs.th-dark .tcl-seat.is-open:not(.is-ghost) { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .6); }
+
+/* Toony and Stinky Toons: a count on the tab, and a small badge on the exact toon. */
+.tcl-tabs { --toony: #12a35a; --stinky: #e02f2f; }
+.tcl-mark { display: inline-flex; align-items: center; gap: 3px; height: 17px; padding: 0 6px; border-radius: 9px; font: 700 13px/17px "Roboto Condensed", sans-serif; color: #fff; }
+.tcl-mark .tcl-i { width: 11px; height: 11px; }
+.tcl-mark.is-toony { background: var(--toony); }
+.tcl-mark.is-stinky { background: var(--stinky); }
+.tcl-who { position: relative; }
+.tcl-who.is-toony, .tcl-who.is-stinky { z-index: 1; }
+.tcl-who em { position: absolute; top: 17px; right: -4px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; color: #fff; box-shadow: 0 0 0 1.5px #fff; }
+.tcl-who em .tcl-i { width: 9px; height: 9px; }
+.tcl-who.is-toony em { background: var(--toony); } .tcl-who.is-stinky em { background: var(--stinky); }
+
+/* Your own toon pops up in the seat you point at, guests follow one by one, and it hops when you hover it. */
+.tcl-tabs .tcl-seat.is-ghost::before { content: none; }
+.tcl-me { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; color: #fff; font: 700 12px/1 "Roboto Condensed", sans-serif; pointer-events: none; }
+.tcl-me img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; background: #a9d8f2; }
+.tcl-me .tcl-i { width: 100%; height: 100%; }
+.tcl-seat.is-open small { position: absolute; top: calc(100% + 3px); color: var(--ink); left: 50%; transform: translateX(-50%); font: 700 12px/15px "Roboto Condensed", sans-serif; opacity: 0; transition: opacity .1s; pointer-events: none; }
+.tcl-seat.is-open.is-ghost small { opacity: 1; transition-delay: calc((var(--n, 1) - 1) * 60ms); }
+.is-open .tcl-me { opacity: 0; transform: translateY(70%) scale(.3); transition: transform .12s ease-in, opacity .1s; }
+.is-open.is-ghost .tcl-me { opacity: 1; transform: none; transition: transform .3s cubic-bezier(.3, 1.9, .5, 1), opacity .08s; transition-delay: calc((var(--n) - 1) * 60ms); }
+.is-open.is-ghost .tcl-me img { animation: tcl-hop .55s ease-in-out .3s; }
+.is-you .tcl-me img, .is-new .tcl-me { transform-origin: 50% 90%; }
+.is-you:hover .tcl-me img { animation: tcl-hop .55s ease-in-out 2; }
+.is-new .tcl-me { animation: tcl-hop .55s ease-in-out calc((var(--n) - 1) * 90ms); }
+@keyframes tcl-hop { 0%, 100% { transform: none; } 25% { transform: translateY(-7px) rotate(-9deg); } 50% { transform: none; } 75% { transform: translateY(-5px) rotate(9deg); } }
+
+/* The tray is a drawer behind the card. Its bottom edge always shows; hovering the card slides it out.
+   It is as tall as its contents, and the well around it hides whatever is still tucked in. */
+.tcl-tabs .tcl-well { position: absolute; z-index: 0; left: 12px; right: 12px; top: calc(100% - 12px); clip-path: inset(0 -20px -20px -20px); pointer-events: none; }
+.tcl-tabs .tcl-tray {
+  position: relative; min-height: 72px; padding: 18px calc(var(--join) + 8px) 8px 10px; pointer-events: auto;
+  background: var(--tray); border-radius: 0 0 12px 12px; box-shadow: 0 2px 5px rgba(0, 0, 0, .22);
+  transform: translateY(calc(12px + var(--lip) - 100%)); transition: transform .18s ease-in;
+}
+.tcl-row { display: flex; align-items: flex-start; gap: 8px; }
+.tcl-tabs:hover .tcl-tray, .tcl-tabs:has(:focus-visible) .tcl-tray { transform: none; transition: transform .2s cubic-bezier(.2, .9, .3, 1) .07s; }
+.tcl-tabs { --pitch: 32px; --half: 14px; } .tcl-tabs:has(.tcl-seats.is-big) { --pitch: 26px; --half: 12px; }
+.tcl-note { position: relative; margin: 5px 0 3px; padding: 6px 10px; border-radius: 9px; background: #fff; color: #1c2a22; font-size: 13px; line-height: 17px; overflow-wrap: anywhere; cursor: default; }
+.tcl-note.is-said::before { content: ""; position: absolute; top: -6px; left: calc(var(--seat) * var(--pitch) + var(--half) - 6px); border: 6px solid transparent; border-top: 0; border-bottom-color: #fff; }
+.tcl-hasnote { position: absolute; right: 11px; bottom: 1px; color: var(--soft); transition: opacity .12s; }
+.tcl-hasnote .tcl-i { width: calc(10px - 2px * var(--thqp-card-tight, .5)); height: calc(10px - 2px * var(--thqp-card-tight, .5)); }
+.tcl-tabs:hover .tcl-hasnote, .tcl-tabs:has(:focus-visible) .tcl-hasnote { opacity: 0; }
+.tcl-tabs .tcl-pips { position: absolute; left: 12px; right: 12px; bottom: calc(3px - 1px * var(--thqp-card-tight, .5)); display: flex; gap: 4px; transition: opacity .12s; }
+.tcl-tabs:hover .tcl-pips, .tcl-tabs:has(:focus-visible) .tcl-pips { opacity: 0; }
+.tcl-tabs :is(.tcl-row, .tcl-note, .tcl-btn) { opacity: 0; transition: opacity .1s; }
+.tcl-tabs:hover :is(.tcl-row, .tcl-note, .tcl-btn), .tcl-tabs:has(:focus-visible) :is(.tcl-row, .tcl-note, .tcl-btn) { opacity: 1; transition-delay: .07s; }
+.tcl-pips i { flex: 0 0 22px; height: calc(6px - 1px * var(--thqp-card-tight, .5)); border-radius: 3px; background: #fff; box-shadow: inset 0 0 0 1.5px #9db8a6; }
+.tcl-pips .is-taken { background: #4d7f62; box-shadow: none; }
+.tcl-pips .is-you { background: #27a567; box-shadow: none; }
+.tcl-who { display: grid; justify-items: center; }
+.tcl-tabs .tcl-seats { align-items: flex-start; }
+.tcl-tabs .tcl-seats.is-big { gap: 2px; }
+.tcl-tabs .tcl-seats.is-big .tcl-seat { margin: 0; }
+.tcl-who small { font: 700 12px/15px "Roboto Condensed", sans-serif; margin-top: 3px; min-height: 15px; }
+@media (hover: none) {
+  .tcl-tabs { margin-bottom: calc(16px - 8px * var(--thqp-card-tight, .5)); }
+  .tcl-tabs .tcl-well { position: static; margin: -12px 12px 0; }
+  .tcl-tabs .tcl-tray { transform: none; }
+  .tcl-tabs .tcl-pips, .tcl-hasnote { display: none; }
+  .tcl-tabs :is(.tcl-row, .tcl-note, .tcl-btn) { opacity: 1; }
+}
+/* Three columns get too tight in a narrow window, so go to two. */
+@media (min-width: 768px) and (max-width: 991.98px) {
+  html[data-thqp-cards="drawer"] .groups-list-item { flex: 0 0 50%; max-width: 50%; }
+}
+@container (max-width: 325px) {
+  .tcl-tabs .tcl-img { width: calc(76px - 14px * var(--thqp-card-tight, .5)); }
+  .tcl-body { --side: calc(76px - 4px * var(--thqp-card-tight, .5)); }
+  .tcl-tabs .tcl-main { padding-left: calc(9px - 1px * var(--thqp-card-tight, .5)); padding-right: calc(9px - 1px * var(--thqp-card-tight, .5)); }
+  .tcl-tabs h3 { font-size: calc((18px - 1px * var(--thqp-card-tight, .5)) * var(--fit, 1)); font-size: round(calc((18px - 1px * var(--thqp-card-tight, .5)) * var(--fit, 1)), 1px); }
+  .tcl-place { font-size: 13px; gap: 4px; }
+  .tcl-tabs .tcl-tags { gap: 3px; } .tcl-tabs .tcl-tags span { padding: 0 4px; }
+  .tcl-tabs .tcl-seats.is-big { gap: 0; }
+  .tcl-tabs .tcl-seats.is-big .tcl-seat { width: 22px; height: 22px; }
+  .tcl-tabs .tcl-tray { --join: 74px; padding-left: 7px; padding-right: calc(var(--join) + 5px); } .tcl-row { gap: 5px; } .tcl .tcl-btn { font-size: 18px; }
+  .tcl-tabs:has(.tcl-seats.is-big) .tcl-note { --pitch: 22px; --half: 11px; }
+  .tcl-foe { padding-left: 10px; } .tcl-guest .tcl-face { width: calc(56px - 14px * var(--thqp-card-tight, .5)); height: calc(56px - 14px * var(--thqp-card-tight, .5)); top: calc(6px - 6px * var(--thqp-card-tight, .5)); } .tcl-guest b { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tcl * { transition: none !important; }
+  .tcl-me, .tcl-me img, .tcl-promo .is-maybe { animation: none !important; }
+}

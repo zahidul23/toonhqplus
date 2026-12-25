@@ -19,6 +19,7 @@
 - **CEO/CJ Tier Info**: No more guessing! See real-time Pink Slip counts and Lawyer counts based on your group.
 - **Toon Notes**: Keep track of which toons are Toony and which are Stinky with private notes. These toons are highlighted when they join your groups.
 - **Group History**: Check your past groups in the sidebar and add notes for past teammates, even after the group has disbanded.
+- **Group Card Styles**: Swap ToonHQ's group cards for a more compact style, with who's inside, promotion progress and one-click joining. Pick one under Settings.
 - **District Indicators**: See district population and chat limitations at a glance on group cards, invasion cards and district menus.
 - **Quick Create**: Create boss and facility groups right from the Groups tab. Teleport takes you in unlisted, or List on HQ posts the group for others to join.
 - **Toon Details**: Hover over toons for laff, gags and suit levels. Right click a toon's picture to open it in the Toontown Help styling app.

@@ -1,0 +1,24 @@
+# Group card styles
+
+Replaces the cards on ToonHQ's group list with a style picked in Settings > Group Cards.
+
+| File | Job |
+| --- | --- |
+| `settings.ts` | The list of styles, their names, and the saved settings |
+| `model.ts` | Turns a ToonHQ group into a `GroupCardModel` with everything a card might show |
+| `engine.ts` | Draws the cards, joins and leaves groups, animates, and switches styles |
+| `styles/` | One file per style, plus its CSS |
+
+`entrypoints/group-cards.ts` runs this in the page, because ToonHQ's data can only be read there.
+`entrypoints/sidebar.content/groupCards.ts` loads that script and sends it the settings, saved toons and promotion progress.
+
+## Adding a style
+
+1. Add it to `GROUP_CARD_STYLES` in `settings.ts`. `options` lists the settings it supports, and only those are shown.
+2. Create `styles/<id>.ts` and `styles/<id>.css`, exporting a `GroupCardStyle` (see `types.ts`). Prefix its classes, and
+   start any rule about ToonHQ's own elements with `html[data-thqp-cards="<id>"]`.
+   A font ToonHQ doesn't load goes in `public/fonts`, `fonts` on the style and `web_accessible_resources` in `wxt.config.ts`.
+3. Add it to `styles/index.ts`. TypeScript reports an error until you do.
+
+A style only returns HTML. Mark a button with `data-act="join"`, `"leave"` or `"open"`, and a free seat with `data-seats="2"`,
+and the engine does the rest. Use `esc()` on anything a player wrote, such as names and notes.

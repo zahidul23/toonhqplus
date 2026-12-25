@@ -1,0 +1,295 @@
+// Draws the chosen card style over ToonHQ's group list and handles everything
+// styles have in common: updates, joining, leaving and moving cards. Runs in
+// the page's own world, where ToonHQ's store can be read. ToonHQ's own cards
+// stay in the page, hidden, so clicks can be passed on to them and the rest of
+// ToonHQ+ keeps working.
+import type { GroupCardConfig } from './settings.ts';
+import { describeGroup, type GroupCardData } from './model.ts';
+import type { GroupCardContext, GroupCardModel, GroupCardStyle } from './types.ts';
+import baseCss from './base.css?inline';
+
+const HOST = 'thqp-card';
+const READY = 'thqp-card-ready';
+const CARD_SELECTOR = `.groups-list-item > .${HOST}`;
+
+interface Card { html: string; className: string; model: GroupCardModel }
+
+export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
+  const root = document.documentElement;
+  const data: GroupCardData = { progress: null, toony: new Set(), stinky: new Set() };
+  const busy = new Map<number, 'join' | 'leave'>();
+  const cards = new WeakMap<Element, Card>();
+  let config: GroupCardConfig | null = null;
+  let style: GroupCardStyle | null = null;
+  let styleElement: HTMLStyleElement | null = null;
+  let store: any = null;
+  let running: AbortController | null = null;
+  let queued = false;
+  let joined = { id: 0, at: 0 };
+
+  function context(): GroupCardContext {
+    const colors = config!.colors === 'auto' ? (root.dataset.toonhqPlusDisplayMode === 'dark' ? 'dark' : 'light') : config!.colors;
+    return { config: config!, colors, me: store.getters.currentToon ?? null, species: store.state.core.toonSpecies ?? {} };
+  }
+
+  // --- Drawing ----------------------------------------------------------------
+
+  function clear() {
+    document.querySelectorAll(CARD_SELECTOR).forEach(card => card.remove());
+    document.querySelectorAll(`.${READY}`).forEach(item => item.classList.remove(READY));
+    delete root.dataset.thqpCards;
+  }
+
+  function describe(group: any, native: Element | null): GroupCardModel {
+    const model = describeGroup(store, group, native, data);
+    model.busy = busy.get(group.id) ?? '';
+    model.justJoined = joined.id === group.id && Date.now() - joined.at < 1200;
+    if (!config!.tiers) model.promotion = null;
+    if (!config!.district) model.district = '';
+    if (!config!.indicators) model.speedChatOnly = false;
+    return model;
+  }
+
+  function draw() {
+    if (!running || !style || !config) return;
+    // The cards only know Toontown Rewritten's groups.
+    if (Number(store.getters.gameId) !== 1) return clear();
+    root.dataset.thqpCards = config.style;
+    const items = [...document.querySelectorAll<HTMLElement>('.groups-list-item')];
+    if (!items.length) return;
+    const now = context();
+    for (const item of items) {
+      const group = (item as any).__vue__?.group;
+      if (!Array.isArray(group?.members)) continue;
+      let host = item.querySelector<HTMLElement>(`:scope > .${HOST}`);
+      try {
+        const model = describe(group, item.querySelector(':scope > .info-card'));
+        const next = { model, html: style.render(model, now), className: `${HOST} ${style.className(model, now)}` };
+        if (!host) {
+          host = document.createElement('div');
+          item.appendChild(host);
+        }
+        const last = cards.get(host);
+        if (last?.className !== next.className) host.className = next.className;
+        if (last?.html !== next.html) host.innerHTML = next.html;
+        if (last?.model.id !== model.id) host.dataset.groupId = String(model.id);
+        cards.set(host, next);
+        item.classList.add(READY);
+      } catch (error) {
+        // Show ToonHQ's card rather than nothing if a group has a shape we don't know.
+        item.classList.remove(READY);
+        host?.remove();
+        console.warn('[ToonHQ+] Could not draw a group card:', error);
+      }
+    }
+    glide(items);
+  }
+
+  function queue() {
+    if (queued || !running) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      try { draw(); } catch (error) { console.warn('[ToonHQ+] Could not draw the group cards:', error); }
+    });
+  }
+
+  // When groups come and go, the rest glide to their new spots. ToonHQ's own
+  // version measures its hidden cards, so base.css turns that off.
+  let spots = new WeakMap<Element, { x: number; y: number }>();
+  const glides = new WeakMap<Element, Animation>();
+  let lastWidth = 0;
+  function glide(items: HTMLElement[]) {
+    const row = items[0].parentElement!;
+    const width = row.clientWidth;
+    const still = width !== lastWidth || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches
+      || !items.some(item => spots.has(item));
+    lastWidth = width;
+    const moves = items.map(item => {
+      const card = item.querySelector<HTMLElement>(`:scope > .${HOST}`);
+      const now = { x: item.offsetLeft - row.offsetLeft, y: item.offsetTop - row.offsetTop };
+      const before = spots.get(item);
+      spots.set(item, now);
+      if (!card || still || (before && before.x === now.x && before.y === now.y)) return null;
+      if (!before) {
+        return () => card.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      }
+      // A card that is still gliding starts again from where it is right now.
+      const shift = new DOMMatrixReadOnly(getComputedStyle(card).transform);
+      const from = `translate(${before.x - now.x + shift.e}px, ${before.y - now.y + shift.f}px)`;
+      return () => {
+        glides.get(card)?.cancel();
+        glides.set(card, card.animate([{ transform: from }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22, .8, .3, 1)' }));
+      };
+    });
+    moves.forEach(move => move?.()); // Measure everything first, then move.
+  }
+
+  // --- Joining and leaving, through ToonHQ's own actions ------------------------
+
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  function toast(text: string) {
+    let element = document.querySelector<HTMLElement>('.thqp-card-toast');
+    if (!element) {
+      element = document.createElement('div');
+      element.className = 'thqp-card-toast';
+      element.setAttribute('role', 'status');
+      document.body.appendChild(element);
+    }
+    element.textContent = text;
+    element.classList.add('is-up');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => element.classList.remove('is-up'), 4500);
+  }
+
+  /** ToonHQ's group window, which also takes care of signing in or adding a toon. */
+  function openWindow(card: Element) {
+    card.parentElement?.querySelector<HTMLElement>(':scope > .info-card')?.click();
+  }
+
+  // ToonHQ answers a refused request with a sentence, or a list of them per field.
+  function reason(error: any): string {
+    const answer = error?.response?.data;
+    const words = answer && typeof answer === 'object'
+      ? Object.values(answer).flat(3).filter(value => typeof value === 'string').join(' ')
+      : typeof answer === 'string' && answer.length < 200 ? answer : '';
+    return words || 'ToonHQ didn’t answer. Try again in a moment.';
+  }
+
+  async function send(id: number, action: 'join' | 'leave', request: () => Promise<unknown>, done: () => void) {
+    if (busy.has(id)) return;
+    busy.set(id, action);
+    queue();
+    try {
+      await request();
+      done();
+    } catch (error) {
+      toast(reason(error));
+    } finally {
+      busy.delete(id);
+      queue();
+    }
+  }
+
+  function join(card: HTMLElement, model: GroupCardModel, players: number) {
+    const group = store.state.groups.groups?.[model.id];
+    if (!group) return;
+    // ToonHQ's window explains what to do when there is no toon, or you're in another group.
+    if (!store.getters.currentToon || store.getters.userGroupId != null) return openWindow(card);
+    void send(model.id, 'join', () => store.dispatch('joinGroup', { group, numPlayers: players }), () => {
+      joined = { id: model.id, at: Date.now() };
+      store.commit('stopLookingForGroups'); // ToonHQ does this after a join too.
+      openWindow(card); // Has the chat, and says so if the in-game invite fails.
+    });
+  }
+
+  function leave(model: GroupCardModel) {
+    void send(model.id, 'leave', () => store.dispatch('leaveGroup', model.id), () => toast(`You left ${model.sentenceName}.`));
+  }
+
+  function handleClick(event: MouseEvent) {
+    const target = event.target as Element;
+    const card = target.closest?.<HTMLElement>(CARD_SELECTOR);
+    const model = card && cards.get(card)?.model;
+    if (!card || !model) return;
+    event.stopPropagation();
+    const control = target.closest<HTMLElement>('[data-act], [data-seats]');
+    if (control?.dataset.seats) return join(card, model, Number(control.dataset.seats));
+    if (control?.dataset.act === 'join') return join(card, model, 1);
+    if (control?.dataset.act === 'leave') return leave(model);
+    openWindow(card);
+  }
+
+  function handlePreview(event: Event) {
+    const target = event.target as Element;
+    const card = target.closest?.<HTMLElement>(CARD_SELECTOR);
+    if (!card || !style?.preview) return;
+    const leaving = event.type === 'mouseout' || event.type === 'focusout';
+    if (leaving && card.contains((event as MouseEvent).relatedTarget as Node | null)) return;
+    const seat = leaving ? null : target.closest<HTMLElement>('[data-seats]');
+    const overJoin = !leaving && !!target.closest('[data-act="join"]');
+    style.preview(card, seat ? Number(seat.dataset.seats) : overJoin ? 1 : 0);
+  }
+
+  // --- Starting and stopping ----------------------------------------------------
+
+  function findStore(): any {
+    const candidate = (document.querySelector('.sl.theme') as any)?.__vue__?.$store;
+    return candidate?.state.groups && candidate.state.invasions && candidate.state.core?.cogs ? candidate : null;
+  }
+
+  function start() {
+    running = new AbortController();
+    const { signal } = running;
+    const attach = () => {
+      store = findStore();
+      if (!store) return false;
+      signal.addEventListener('abort', store.subscribe(queue));
+      const pageObserver = new MutationObserver(records => {
+        // Drawing cards changes the page too; don't answer our own changes.
+        if (records.some(({ target }) => !(target as Element).closest?.(`.${HOST}, .thqp-card-toast`))) queue();
+      });
+      pageObserver.observe(document.body, { childList: true, subtree: true });
+      const displayModeObserver = new MutationObserver(queue);
+      displayModeObserver.observe(root, { attributes: true, attributeFilter: ['data-toonhq-plus-display-mode'] });
+      const invasionTimer = setInterval(queue, 15_000);
+      signal.addEventListener('abort', () => {
+        pageObserver.disconnect();
+        displayModeObserver.disconnect();
+        clearInterval(invasionTimer);
+      });
+      document.addEventListener('click', handleClick, { capture: true, signal });
+      for (const type of ['mouseover', 'mouseout', 'focusin', 'focusout']) document.addEventListener(type, handlePreview, { signal });
+      document.addEventListener('error', event => {
+        const image = event.target;
+        if (image instanceof HTMLImageElement && image.closest(CARD_SELECTOR)) style?.imageFailed?.(image, context());
+      }, { capture: true, signal });
+      queue();
+      return true;
+    };
+    if (attach()) return;
+    let tries = 0;
+    const timer = setInterval(() => { if (attach() || ++tries > 60) clearInterval(timer); }, 500);
+    signal.addEventListener('abort', () => clearInterval(timer));
+  }
+
+  function stop() {
+    running?.abort();
+    running = null;
+    store = null;
+    spots = new WeakMap();
+    clear();
+    styleElement?.remove();
+    styleElement = null;
+  }
+
+  return {
+    /** Applies new settings. A style we don't draw, such as ToonHQ's own, puts the original cards back. */
+    configure(next: GroupCardConfig) {
+      const styleChanged = next.style !== config?.style;
+      config = next;
+      if (styleChanged) {
+        if (running) stop();
+        style = styles[next.style] ?? null;
+      }
+      if (!style) return;
+      root.style.setProperty('--thqp-card-tight', String(next.tight / 100));
+      if (running) return queue();
+      styleElement = document.createElement('style');
+      const fonts = Object.entries(style.fonts ?? {}).map(([family, file]) =>
+        `@font-face { font-family: "${family}"; src: url("${next.assets}fonts/${file}") format("woff2"); font-display: swap; }`);
+      styleElement.textContent = [...fonts, baseCss, style.css].join('\n');
+      (document.head || root).appendChild(styleElement);
+      start();
+    },
+    setSavedToons(toony: string[], stinky: string[]) {
+      data.toony = new Set(toony);
+      data.stinky = new Set(stinky);
+      queue();
+    },
+    setProgress(progress: GroupCardData['progress']) {
+      data.progress = progress;
+      queue();
+    },
+  };
+}
