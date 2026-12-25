@@ -1,5 +1,5 @@
 import React from 'react';
-import { changelog } from './changelog';
+import { changelog, type ChangelogEntry } from './changelog';
 import { GITHUB_REPO_URL, GitHubMark } from '../lib/github';
 
 // Same groups and order as the Features section of the README.
@@ -23,6 +23,42 @@ const FEATURE_COLUMNS: { title: string; items: string[] }[][] = [
     { title: 'Customization', items: ['Dark Mode', 'Customizable Navigation', 'Sync and Backup'] },
   ],
 ];
+
+const CHANGE_GROUPS = [
+  { key: 'new', title: 'New', color: '#34d399' },
+  { key: 'improved', title: 'Improved', color: '#60a5fa' },
+  { key: 'fixed', title: 'Fixed', color: '#fbbf24' },
+] as const;
+
+function ChangelogVersion({ entry, latest }: { entry: ChangelogEntry; latest: boolean }) {
+  return (
+    <section className="py-5 first:pt-0 last:pb-0">
+      <div className="mb-3 flex items-center gap-2">
+        <h6 className="text-base font-black text-white">v{entry.version}</h6>
+        {latest && <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold leading-none text-emerald-950">Latest</span>}
+        <span className="ml-auto text-xs text-white/50">{entry.date}</span>
+      </div>
+      <div className="space-y-3">
+        {CHANGE_GROUPS.map(({ key, title, color }) => entry[key] && (
+          <div key={key} className="border-l-2 pl-3" style={{ borderColor: color }}>
+            <div className="mb-1 text-xs font-bold" style={{ color }}>{title}</div>
+            <ul className="space-y-1.5">
+              {entry[key].map(change => {
+                const [, feature, text] = change.match(/^([^:]+): (.*)$/) ?? [null, null, change];
+                return (
+                  <li key={change} className="text-[13px] leading-snug text-white/75">
+                    {feature && <><span className="font-bold text-white">{feature}</span><span className="text-white/40"> · </span></>}
+                    {text}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function AboutTabContent() {
   return (
@@ -148,36 +184,9 @@ export function AboutTabContent() {
           <div className="bg-white/5 px-6 py-4 border-b border-white/10">
             <h5 className="text-sm font-black uppercase tracking-widest text-emerald-400">Changelog</h5>
           </div>
-          <div className="p-6 overflow-y-auto custom-scrollbar space-y-8">
-            {changelog.map((entry) => (
-              <div key={entry.version} className="relative pl-6 border-l border-white/10">
-                <div className="absolute left-[-5px] top-0 h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,184,129,0.5)]" />
-                <div className="mb-3">
-                  <span className="text-sm font-black text-white mr-2">v{entry.version}</span>
-                  <span className="text-[10px] font-bold text-white/30 uppercase tracking-tighter">{entry.date}</span>
-                </div>
-                <ul className="space-y-3">
-                  {entry.changes.map((change, i) => {
-                    const match = change.match(/^\[(.*?)\]\s*(.*)$/);
-                    if (match) {
-                      const [, , text] = match;
-
-                      return (
-                        <li key={i} className="text-xs text-white/70 leading-relaxed flex items-baseline gap-2.5 group">
-                          <span className="text-emerald-500/40 shrink-0">•</span>
-                          <span className="group-hover:text-white transition-colors">{text}</span>
-                        </li>
-                      );
-                    }
-                    return (
-                      <li key={i} className="text-xs text-white/70 leading-relaxed flex gap-2.5 items-baseline">
-                        <span className="text-emerald-500/40 shrink-0">•</span>
-                        <span>{change}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+          <div className="p-5 overflow-y-auto custom-scrollbar divide-y divide-white/10">
+            {changelog.map((entry, index) => (
+              <ChangelogVersion key={entry.version} entry={entry} latest={index === 0} />
             ))}
           </div>
         </div>
