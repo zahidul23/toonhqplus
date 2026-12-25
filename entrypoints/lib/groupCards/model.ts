@@ -147,6 +147,16 @@ export function promotionProgress(toon: string, dept: Department, suit: SuitProg
   };
 }
 
+/** "Yesman" to "Yesmen", the way the game does it. */
+export function pluralCog(name: string): string {
+  const [, cog, skelecog] = /^(.*?)( \(Skelecog\))?$/.exec(name)!;
+  const plural = /Mover & Shaker$/.test(cog) ? cog.replace('Mover &', 'Movers &') + 's'
+    : /(Bags|Hands|Fish|Department)$/.test(cog) ? cog
+      : /man$/.test(cog) ? cog.replace(/man$/, 'men')
+        : /[^aeiou]y$/.test(cog) ? cog.replace(/y$/, 'ies') : `${cog}s`;
+  return plural + (skelecog ? ' (Skelecogs)' : '');
+}
+
 function invasionIn(store: any, districtId: number): GroupCardModel['invasion'] {
   const { activeInvasions, invasions } = store.state.invasions;
   const invasion = (activeInvasions || []).map((id: number) => invasions[id]).find((inv: any) => inv?.district === districtId);

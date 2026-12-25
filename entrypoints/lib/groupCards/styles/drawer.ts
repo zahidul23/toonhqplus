@@ -1,7 +1,7 @@
 // The Drawer card style: the group on the card, a tab above it for status and
 // district, and a drawer that slides out with who is in it.
 import { esc, TOONHQ_ASSETS } from '../html.ts';
-import { departmentName } from '../model.ts';
+import { departmentName, pluralCog } from '../model.ts';
 import type { GroupCardContext, GroupCardModel, GroupCardStyle, PromotionProgress, ToonPicture } from '../types.ts';
 import { amount, pointsLeft, promotionTip, runsLeft } from './drawerTip.ts';
 import cardCss from './drawer.css?inline';
@@ -183,7 +183,7 @@ function promotion(m: GroupCardModel, { config }: GroupCardContext): string {
 function invader({ invasion }: GroupCardModel): string {
   if (!invasion) return '';
   // Long single words get a soft hyphen, so they only break when the panel is too narrow for them.
-  const name = invasion.name.replace(/^The /, '').replace(/ Skelecog$/, '').replace(/(Micro)(?=manager)|(Tele)(?=marketer)|(Blood)(?=sucker)|(Convey)(?=ancer)/, '$&\u00ad');
+  const name = pluralCog(invasion.name.replace(/^(v2\.0 )?The /, '$1').replace(/ Skelecog$/, '')).replace(/(Micro)(?=manager)|(Tele)(?=marketer)|(Blood)(?=sucker)|(Convey)(?=ancer)/, '$&\u00ad');
   return `<div class="tcl-guest foe-${invasion.dept}" title="${esc(`${invasion.name} invasion: expect ${departmentName(invasion.dept)}s inside`)}">`
     + `<img class="tcl-face" src="${esc(invasion.image)}" alt=""><div class="tcl-foe"><b>${esc(name)}</b>`
     + `<i>${invasion.minutes ? `${invasion.minutes} min left` : 'invasion'}</i></div></div>`;

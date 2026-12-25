@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_GROUP_CARD_SETTINGS, GROUP_CARD_STYLES, normalizeGroupCardSettings } from '../entrypoints/lib/groupCards/settings.ts';
-import { departmentRuns, describeGroup, facilityReward, promotionProgress, runsNeeded } from '../entrypoints/lib/groupCards/model.ts';
+import { departmentRuns, describeGroup, facilityReward, pluralCog, promotionProgress, runsNeeded } from '../entrypoints/lib/groupCards/model.ts';
 import { chanceOf, FACILITY_PAYOUTS } from '../entrypoints/lib/groupCards/payouts.ts';
 import { amount, pointsLeft, promotionTip, runsLeft, runsText } from '../entrypoints/lib/groupCards/styles/drawerTip.ts';
 import { averageText, chanceLabel, payoutRun, renderPayoutTip, runsInTitle } from '../entrypoints/lib/groupCards/payoutChart.ts';
@@ -169,6 +169,13 @@ test('joining is only offered when ToonHQ would allow it', () => {
   assert.equal(describeGroup(makeStore({ userGroupId: 4 }), group(), null, data()).elsewhere, true);
   const own = describeGroup(makeStore({ userGroupId: 9, mine }), group({ members: [mine] }), null, data());
   assert.deepEqual([own.elsewhere, own.member, own.owner, own.seats[0].you], [false, true, true, true]);
+});
+
+test('invading Cogs are plural', () => {
+  const plurals = { 'Big Wig': 'Big Wigs', Yesman: 'Yesmen', Flunky: 'Flunkies', 'Money Bags': 'Money Bags', 'Mover & Shaker': 'Movers & Shakers',
+    'Two-Face': 'Two-Faces', 'Short Change': 'Short Changes', 'The Big Cheese': 'The Big Cheeses', 'Mr. Hollywood': 'Mr. Hollywoods',
+    'Version 2.0 Yesman': 'Version 2.0 Yesmen', 'Flunky (Skelecog)': 'Flunkies (Skelecogs)', 'Big Fish': 'Big Fish' };
+  assert.deepEqual(Object.keys(plurals).map(pluralCog), Object.values(plurals));
 });
 
 test('buildings show their street, playground and invasion', () => {
