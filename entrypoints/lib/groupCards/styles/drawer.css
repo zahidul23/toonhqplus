@@ -101,7 +101,7 @@
 .tcl-place span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tcl-tabs .tcl-main .tcl-tags { display: flex; margin-top: calc(4px - 2px * var(--thqp-card-tight, .5)); row-gap: calc(4px - 2px * var(--thqp-card-tight, .5)); }
 .tcl-tabs h3 { font-size: calc((22px - 2px * var(--thqp-card-tight, .5)) * var(--fit, 1)); font-size: round(calc((22px - 2px * var(--thqp-card-tight, .5)) * var(--fit, 1)), 1px); }
-/* The longest titles, when an invasion takes some of their room. */
+/* The longest titles, when an invasion or promotion progress takes some of their room. */
 .tcl-tabs h3.is-long { --fit: .86; }
 /* ToonHQ only loads the condensed face in bold, which clogs at this size. */
 .tcl-tabs .tcl-main .tcl-tags span { font: 700 12px/calc(18px - 2px * var(--thqp-card-tight, .5)) Roboto, sans-serif; }
@@ -148,11 +148,29 @@
    The part that depends on how the run goes is striped and moves. */
 @keyframes tcl-drift { to { background-position: 17.65px 0; } }
 @keyframes tcl-unsure { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-.tcl-tabs .tcl-body > .tcl-promo { --bar: calc(18px - 4px * var(--thqp-card-tight, .5)); position: relative; flex: 0 0 var(--bar); --gain: color-mix(in srgb, var(--dept) 52%, var(--card)); }
-.tcl-fill { position: absolute; inset: 0 0 0 auto; width: var(--bar); overflow: hidden; background: var(--track, #d3dcd5); }
-.tcl-fill i { position: absolute; left: 0; right: 0; background: var(--dept); }
+.tcl-promo { cursor: help; --gain: color-mix(in srgb, var(--dept) 52%, var(--card)); }
+.tcl-fill { position: relative; display: block; overflow: hidden; background: var(--track, #d3dcd5); }
+.tcl-fill i { position: absolute; top: 0; bottom: 0; background: var(--dept); }
 .tcl-fill .is-gain { background: var(--gain); }
-.tcl-fill .is-maybe { min-height: 6px; background: repeating-linear-gradient(115deg, var(--gain) 0 4px, transparent 4px 8px) 0 0 / 17.65px 100%; animation: tcl-drift .9s linear infinite, tcl-unsure 1.8s ease-in-out infinite; }
+.tcl-fill .is-maybe { min-width: 4px; background: repeating-linear-gradient(115deg, var(--gain) 0 4px, transparent 4px 8px) 0 0 / 17.65px 100%; animation: tcl-drift .9s linear infinite, tcl-unsure 1.8s ease-in-out infinite; }
+/* Runs left and Amount: a number over a small bar, in the same place as a boss's fires and lawyers. */
+.tcl-promo--runs, .tcl-promo--amount { flex: 0 0 calc(var(--side) + 14px); padding-right: 8px; display: flex; flex-direction: column; justify-content: center; gap: calc(5px - 3px * var(--thqp-card-tight, .5)); color: var(--dept); text-align: center; white-space: nowrap; }
+.tcl-promo b { font: 400 calc(26px - 4px * var(--thqp-card-tight, .5))/1 "Luckiest Guy", sans-serif; padding-top: .16em; }
+.tcl-promo b.is-long { font-size: 18px; }
+.tcl-promo small { font: 400 12px/13px Roboto, sans-serif; color: var(--soft); }
+.tcl-promo:is(.tcl-promo--runs, .tcl-promo--amount) .tcl-fill { height: 7px; border-radius: 4px; }
+.tcl-promo--ring { flex: 0 0 calc(70px - 6px * var(--thqp-card-tight, .5)); display: grid; place-items: center; padding-right: 6px; }
+.tcl-ring { position: relative; width: calc(56px - 10px * var(--thqp-card-tight, .5)); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--dept) 0 var(--have), var(--gain) 0 var(--low), color-mix(in srgb, var(--gain) 50%, var(--card)) 0 var(--high), var(--track, #d3dcd5) 0); }
+.tcl-ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--card); }
+.tcl-ring img { position: absolute; inset: 25%; width: 50%; height: 50%; object-fit: contain; }
+/* The bar sits in the text's column, and the text moves up to make room for it. */
+.tcl-tabs .tcl-main:has(> .tcl-promo--bottom) { position: relative; padding-bottom: 8px; }
+.tcl-promo--bottom { position: absolute; left: 0; right: 0; bottom: 0; }
+.tcl-promo--bottom .tcl-fill { height: 8px; }
+.tcl-promo--side { position: relative; flex: 0 0 calc(18px - 4px * var(--thqp-card-tight, .5)); }
+.tcl-promo--side .tcl-fill { position: absolute; inset: 0; }
+.tcl-promo--side .tcl-fill i { top: auto; bottom: auto; left: 0; right: 0; }
+.tcl-promo--side .tcl-fill .is-maybe { min-height: 6px; }
 
 /* ---- Department Light and Department Dark ----
    --tile is the exact colour of the matching Cog Gallery tile and --edge is that tile's rim. */
@@ -259,6 +277,7 @@
   .tcl-tabs .tcl-seats.is-big .tcl-seat { width: 22px; height: 22px; }
   .tcl-tabs .tcl-tray { --join: 74px; padding-left: 7px; padding-right: calc(var(--join) + 5px); } .tcl-row { gap: 5px; } .tcl .tcl-btn { font-size: 18px; }
   .tcl-tabs:has(.tcl-seats.is-big) .tcl-note { --pitch: 22px; --half: 11px; }
+  .tcl-promo--runs, .tcl-promo--amount { flex-basis: calc(var(--side) + 8px); padding-right: 6px; } .tcl-promo b.is-long { font-size: 16px; } .tcl-promo small { font-size: 11px; }
   .tcl-foe { padding-left: 10px; } .tcl-guest .tcl-face { width: calc(56px - 14px * var(--thqp-card-tight, .5)); height: calc(56px - 14px * var(--thqp-card-tight, .5)); top: calc(6px - 6px * var(--thqp-card-tight, .5)); } .tcl-guest b { font-size: 12px; }
 }
 

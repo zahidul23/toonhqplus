@@ -1,9 +1,10 @@
-// Turns ToonHQ's group data into a GroupCardModel. Numbers match the Shticker
-// Book's facility and field office pages.
+// Turns ToonHQ's group data into a GroupCardModel. Field office merits match the
+// Shticker Book's; what facilities pay is in payouts.ts.
 import { TOONHQ_ASSETS } from './html.ts';
+import { chanceOf, FACILITY_PAYOUTS, isEstimate, usualRange, type FacilityId, type Payout } from './payouts.ts';
 import type { Department, GroupCardModel, GroupSeat, PromotionProgress, SavedMark } from './types.ts';
 
-export interface SuitProgress { maxed: boolean; current: number; target: number }
+export interface SuitProgress { maxed: boolean; current: number; target: number; name?: string; level?: number }
 /** What the extension passes in: promotion progress and saved toons. */
 export interface GroupCardData {
   progress: { name: string; suits: Partial<Record<Department, SuitProgress>> } | null;
@@ -24,6 +25,9 @@ export const departmentName = (dept: Department) => DEPARTMENTS[dept].bot;
 const BUILDING_DEPARTMENTS: [number, Department][] = [[6, 'sell'], [7, 'cash'], [8, 'law'], [9, 'boss']];
 const FACILITIES: Record<number, Department> = { 2: 'sell', 4: 'cash', 6: 'law', 8: 'boss' };
 const BOSSES: Record<number, [string, Department]> = { 3: ['VP', 'sell'], 5: ['CFO', 'cash'], 7: ['CJ', 'law'], 9: ['CEO', 'boss'] };
+/** Who promotes you. */
+export const bossName = (dept: Department) => Object.values(BOSSES).find(boss => boss[1] === dept)![0];
+/** Estimates, by stars. */
 const FIELD_OFFICE_MERITS = [0, 1400, 1800, 2200, 2600];
 const TAGS: Record<number, string> = {
   144: 'Training', 145: 'Fast', 10: 'Short', 11: 'Long', 157: 'Training', 14: 'Sound', 15: 'Soundless',
@@ -38,59 +42,108 @@ const PLAYGROUNDS: Record<number, { id: string; name: string }> = {
   6: { id: 'aa', name: 'Chip ’n Dale’s Acorn Acres' }, 11: { id: 'gs', name: 'Goofy Speedway' },
 };
 
-export interface RunReward { title: string; least: number; most: number; note: string }
+export interface RunReward {
+  title: string;
+  /** What 99 out of 100 runs give. */
+  least: number;
+  most: number;
+  /** Why the range is wide, if the group leaves something out. */
+  note: string;
+  /** One for everything the group could be. */
+  payouts: Payout[];
+}
 
-/** What a facility gives. A range, because the Cogs' levels are random. */
+const runReward = (title: string, payouts: Payout[], note = ''): RunReward => ({
+  title, note, payouts,
+  least: Math.min(...payouts.map(payout => usualRange(payout)[0])),
+  most: Math.max(...payouts.map(payout => usualRange(payout)[1])),
+});
+
+/** What a facility gives. Not one number, because the Cogs' levels are random. */
 export function facilityReward(type: number, has: (option: number) => boolean): RunReward {
-  const run = (title: string, least: number, most: number, note = ''): RunReward => ({ title, least, most, note });
   if (type === 2) {
     const short = has(10), long = has(11);
-    const factory = (title: string, shortRun: [number, number], longRun: [number, number]) =>
-      run(title, long && !short ? longRun[0] : shortRun[0], short ? shortRun[1] : longRun[1],
-        short || long ? '' : 'Short or long isn’t set, so this covers both.');
-    if (has(12)) return factory('Scrap Factory', [350, 356], [596, 638]);
-    if (has(13)) return factory('Steel Factory', [867, 950], [1525, 1630]);
-    return { ...factory('Factory', [350, 950], [596, 1630]), note: 'Scrap or steel isn’t set, so this covers both.' };
+    const routes = short === long ? [true, false] : [short];
+    const kinds: FacilityId[] = has(12) ? ['scrap'] : has(13) ? ['steel'] : ['scrap', 'steel'];
+    return runReward(kinds.length > 1 ? 'Factory' : kinds[0] === 'scrap' ? 'Scrap Factory' : 'Steel Factory',
+      kinds.flatMap(id => routes.map(isShort => FACILITY_PAYOUTS[id][isShort ? 1 : 0])),
+      kinds.length > 1 ? 'Scrap or steel isn’t set, so this covers both.' : routes.length > 1 ? 'Short or long isn’t set, so this covers both.' : '');
   }
-  if (type === 4) {
-    if (has(18)) return run('Coin Mint', 702, 807);
-    if (has(20)) return run('Bullion Mint', 1626, 1850);
-    return run('Mint', 702, 1850, 'The mint isn’t set, so this covers both.');
-  }
-  if (type === 6) {
-    if (has(23)) return run('Junior DA Office', 781, 889);
-    if (has(26)) return run('Senior DA Office', 1854, 2082);
-    return run('DA Office', 781, 2082, 'The wing isn’t set, so this covers both.');
-  }
-  if (has(27)) return run('First Fairway', 882, 975);
-  if (has(29)) return run('Final Fringe', 2097, 2305);
-  return run('Cog Golf', 882, 2305, 'The course isn’t set, so this covers both.');
+  const [easy, hard, name, minimal, what] = ({
+    4: [[18, 'coin', 'Coin Mint'], [20, 'bullion', 'Bullion Mint'], 'Mint', 148, 'mint'],
+    6: [[23, 'junior', 'Junior DA Office'], [26, 'senior', 'Senior DA Office'], 'DA Office', 151, 'wing'],
+    8: [[27, 'fairway', 'First Fairway'], [29, 'fringe', 'Final Fringe'], 'Cog Golf', 154, 'course'],
+  } as Record<number, [[number, FacilityId, string], [number, FacilityId, string], string, number, string]>)[type];
+  const set = has(easy[0]) ? easy : has(hard[0]) ? hard : null;
+  return runReward(set ? set[2] : name, (set ? [set] : [easy, hard]).map(([, id]) => FACILITY_PAYOUTS[id][has(minimal) ? 1 : 0]),
+    set ? '' : `The ${what} isn’t set, so this covers both.`);
 }
 
 const num = (value: number) => Math.round(value).toLocaleString('en-US');
 
+/** How many runs it takes. Leaves out the luckiest and unluckiest 1 in 200. */
+export function runsNeeded(need: number, payouts: Payout[]): { fewest: number; most: number } {
+  if (need <= 0) return { fewest: 0, most: 0 };
+  const runsFor = (payout: Payout, chance: number) => {
+    let runs = 1;
+    while (runs < 99 && chanceOf(payout, need, runs) < chance) runs++;
+    return runs;
+  };
+  return { fewest: Math.min(...payouts.map(payout => runsFor(payout, 0.005))), most: Math.max(...payouts.map(payout => runsFor(payout, 0.995))) };
+}
+
+/** "62%", but never 0% or 100% for something that isn't certain. */
+export const chanceText = (chance: number) => chance <= 0 ? '0%' : chance >= 1 ? '100%' : `${Math.max(1, Math.min(99, Math.round(chance * 100)))}%`;
+
+const FACILITY_RUNS: Record<Department, [title: string, type: number, ...options: number[]][]> = {
+  sell: [['Long Steel Factory', 2, 13, 11], ['Short Steel Factory', 2, 13, 10], ['Long Scrap Factory', 2, 12, 11], ['Short Scrap Factory', 2, 12, 10]],
+  cash: [['Bullion Mint', 4, 20], ['Coin Mint', 4, 18]],
+  law: [['Senior DA Office', 6, 26], ['Junior DA Office', 6, 23]],
+  boss: [['Final Fringe', 8, 29], ['First Fairway', 8, 27]],
+};
+
+/** Everything that gives a department's points, best first. */
+export function departmentRuns(dept: Department): (RunReward & { kind: GroupCardModel['kind'] })[] {
+  const runs = FACILITY_RUNS[dept].map(([title, type, ...options]) =>
+    ({ ...facilityReward(type, id => options.includes(id)), title, kind: 'facility' as const }));
+  const offices = dept !== 'sell' ? [] : FIELD_OFFICE_MERITS.slice(1).map((merits, i) =>
+    ({ ...runReward(`${i + 1} Star Field Office`, [[merits, null]]), kind: 'office' as const }));
+  return [...runs, ...offices].sort((a, b) => b.most - a.most);
+}
+
 /** How far a run gets a promotion. Pass null for a boss, which promotes instead of giving merits. */
 export function promotionProgress(toon: string, dept: Department, suit: SuitProgress, reward: RunReward | null): PromotionProgress | null {
-  const none = { have: 100, low: 0, high: 0 };
+  const { points } = DEPARTMENTS[dept];
+  const none = {
+    have: 100, low: 0, high: 0, need: 0, least: reward?.least ?? 0, most: reward?.most ?? 0, note: reward?.note ?? '',
+    chance: [1, 1] as [number, number], runs: { fewest: 0, most: 0 }, payouts: reward?.payouts ?? [],
+    current: suit.current, target: suit.target, points, toon,
+    suit: [suit.name || departmentName(dept), suit.level && `Level ${suit.level}`].filter(Boolean).join(', '),
+  };
   if (suit.maxed) return { ...none, state: 'maxed', title: '' };
   if (!(suit.target > 0)) return null;
-  const { points } = DEPARTMENTS[dept];
   const need = Math.max(0, suit.target - suit.current);
   const have = Math.min(100, suit.current / suit.target * 100);
   if (!reward) {
     return need === 0
       ? { ...none, state: 'yes', title: `${toon} has enough ${points} to be promoted.` }
-      : { ...none, have, state: 'no', title: `${toon} still needs ${num(need)} ${points} before this boss can promote them.` };
+      : { ...none, have, need, state: 'no', title: `${toon} still needs ${num(need)} ${points} before this boss can promote them.` };
   }
   if (need === 0) return { ...none, state: 'full', title: `${toon} has enough ${points}. Beat the boss to be promoted.` };
   const room = 100 - have;
-  const amount = reward.least === reward.most ? num(reward.least) : `${num(reward.least)} to ${num(reward.most)}`;
+  const each = reward.payouts.map(payout => chanceOf(payout, need));
+  const estimate = isEstimate(reward.payouts);
+  // An estimate can't promise that a run is enough.
+  const chance: [number, number] = [estimate ? 0 : Math.min(...each), Math.max(...each)];
+  const state = chance[0] >= 0.995 ? 'yes' : chance[1] < 0.005 ? 'no' : 'maybe';
+  const amount = estimate ? `about ${num(reward.least)}` : `${num(reward.least)} to ${num(reward.most)}`;
+  const enough = state === 'yes' ? ' That’s enough.' : state === 'maybe' && chance[0] === chance[1] ? ` There’s a ${chanceText(chance[0])} chance that’s enough.` : '';
   return {
-    state: reward.least >= need ? 'yes' : reward.most >= need ? 'maybe' : 'no',
-    have,
+    ...none, state, have, need, chance,
+    runs: runsNeeded(need, reward.payouts),
     low: Math.min(room, reward.least / suit.target * 100),
     high: Math.min(room, reward.most / suit.target * 100),
-    title: `${toon} needs ${num(need)} ${points}. This run gives ${amount}.${reward.note ? ` ${reward.note}` : ''}`,
+    title: `${toon} needs ${num(need)} ${points}. This run usually gives ${amount}.${enough}${reward.note ? ` ${reward.note}` : ''}`,
   };
 }
 
@@ -144,7 +197,7 @@ export function describeGroup(store: any, group: any, native: Element | null, da
     dept = 'sell';
     stars = type === 49 ? 4 : has(125) ? 1 : has(126) ? 2 : has(127) ? 3 : 0;
     title = stars ? `${stars} Star Field Office` : 'Field Office';
-    if (stars) reward = { title, least: FIELD_OFFICE_MERITS[stars], most: FIELD_OFFICE_MERITS[stars], note: '' };
+    if (stars) reward = runReward(title, [[FIELD_OFFICE_MERITS[stars], null]]);
   } else {
     // "Doodle Training" with a "Jump" tag, rather than "Jump Doodle Training".
     const info = getters.groupType?.(group);
@@ -160,6 +213,9 @@ export function describeGroup(store: any, group: any, native: Element | null, da
 
   const location = core.locations[group.location];
   const place = kind === 'facility' || kind === 'boss' ? `${departmentName(dept!)} HQ` : location?.name.replace(/ Playground$/, '') ?? '';
+  // ToonHQ fills in the location itself for groups that can only be in one place.
+  const setLocation = getters.groupType?.(group)?.implied_location;
+  const placeIsSet = kind === 'facility' || kind === 'boss' || (setLocation != null && group.location === setLocation);
   const district = core.districts[group.district];
 
   const mine = getters.userMembershipInGroup?.(group) ?? null;
@@ -189,7 +245,7 @@ export function describeGroup(store: any, group: any, native: Element | null, da
   const member = !!mine || !!native?.querySelector('.active-group');
 
   return {
-    id: group.id, kind, dept, title, tags, floors, stars, place, seats, leader, max, open, member,
+    id: group.id, kind, dept, title, tags, floors, stars, place, placeIsSet, seats, leader, max, open, member,
     sentenceName: kind === 'building' || kind === 'office' ? `the ${title}${kind === 'building' && floors && dept ? ' Building' : ''}${place ? ` on ${place}` : ''}` : title,
     image: `${TOONHQ_ASSETS}groups/square/${String(getters.groupImage(group)).replace(/^.*square\//, '')}`,
     playground: (location && PLAYGROUNDS[location.hood]) || null,

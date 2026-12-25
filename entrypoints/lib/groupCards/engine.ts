@@ -6,6 +6,7 @@
 import type { GroupCardConfig } from './settings.ts';
 import { describeGroup, type GroupCardData } from './model.ts';
 import type { GroupCardContext, GroupCardModel, GroupCardStyle } from './types.ts';
+import { placeSideTooltip } from '../sideTooltip.ts';
 import { labelInvasionCards, unlabelInvasionCards } from './invasionCards.ts';
 import baseCss from './base.css?inline';
 
@@ -36,6 +37,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
   // --- Drawing ----------------------------------------------------------------
 
   function clear() {
+    hideTip();
     document.querySelectorAll(CARD_SELECTOR).forEach(card => card.remove());
     document.querySelectorAll(`.${READY}`).forEach(item => item.classList.remove(READY));
     unlabelInvasionCards();
@@ -46,8 +48,9 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     const model = describeGroup(store, group, native, data);
     model.busy = busy.get(group.id) ?? '';
     model.justJoined = joined.id === group.id && Date.now() - joined.at < 1200;
-    if (!config!.tiers) model.promotion = null;
+    if (!config!.tiers || config!.rewards === 'off') model.promotion = null;
     if (!config!.district) model.district = '';
+    if (config!.hideSetPlaces && model.placeIsSet) model.place = '';
     if (!config!.indicators) model.speedChatOnly = false;
     return model;
   }
@@ -87,6 +90,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
       }
     }
     glide(items);
+    refreshTip();
   }
 
   function queue() {
@@ -215,6 +219,45 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     style.preview(card, seat ? Number(seat.dataset.seats) : overJoin ? 1 : 0);
   }
 
+  // --- The promotion tooltip ------------------------------------------------------
+
+  let tip: { element: HTMLElement; anchor: HTMLElement; card: HTMLElement } | null = null;
+  function hideTip() {
+    tip?.element.remove();
+    tip?.anchor.removeAttribute('aria-describedby');
+    tip = null;
+  }
+
+  function showTip(anchor: HTMLElement) {
+    hideTip();
+    const card = anchor.closest<HTMLElement>(CARD_SELECTOR);
+    const model = card && cards.get(card)?.model;
+    const html = model && style?.promotionTip?.(model, context());
+    if (!html) return;
+    const element = document.createElement('div');
+    element.className = 'thqp-card-tip';
+    element.id = 'thqp-card-tip';
+    element.setAttribute('role', 'tooltip');
+    element.innerHTML = html;
+    document.body.appendChild(element); // Cards clip what sticks out of them.
+    placeSideTooltip(element, anchor, 30);
+    anchor.setAttribute('aria-describedby', element.id);
+    tip = { element, anchor, card };
+  }
+
+  /** Redrawing a card replaces what the open tooltip belongs to. */
+  function refreshTip() {
+    if (!tip || tip.anchor.isConnected) return;
+    const anchor = tip.card.isConnected ? tip.card.querySelector<HTMLElement>('[data-promo-tip]') : null;
+    if (anchor) showTip(anchor); else hideTip();
+  }
+
+  function handleTip(event: Event) {
+    const anchor = (event.target as Element).closest?.<HTMLElement>('[data-promo-tip]');
+    if (!anchor || anchor.contains((event as MouseEvent).relatedTarget as Node | null)) return;
+    if (event.type === 'mouseout' || event.type === 'focusout') hideTip(); else showTip(anchor);
+  }
+
   // --- Starting and stopping ----------------------------------------------------
 
   function findStore(): any {
@@ -231,7 +274,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
       signal.addEventListener('abort', store.subscribe(queue));
       const pageObserver = new MutationObserver(records => {
         // Drawing cards changes the page too; don't answer our own changes.
-        if (records.some(({ target }) => !(target as Element).closest?.(`.${HOST}, .thqp-card-toast`))) queue();
+        if (records.some(({ target }) => !(target as Element).closest?.(`.${HOST}, .thqp-card-toast, .thqp-card-tip`))) queue();
       });
       pageObserver.observe(document.body, { childList: true, subtree: true });
       const displayModeObserver = new MutationObserver(queue);
@@ -243,7 +286,11 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
         clearInterval(invasionTimer);
       });
       document.addEventListener('click', handleClick, { capture: true, signal });
-      for (const type of ['mouseover', 'mouseout', 'focusin', 'focusout']) document.addEventListener(type, handlePreview, { signal });
+      for (const type of ['mouseover', 'mouseout', 'focusin', 'focusout']) {
+        document.addEventListener(type, handlePreview, { signal });
+        document.addEventListener(type, handleTip, { signal });
+      }
+      for (const type of ['pointerdown', 'scroll', 'resize']) window.addEventListener(type, hideTip, { capture: true, signal });
       document.addEventListener('error', event => {
         const image = event.target;
         if (image instanceof HTMLImageElement && image.closest(CARD_SELECTOR)) style?.imageFailed?.(image, context());

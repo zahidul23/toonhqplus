@@ -9,15 +9,15 @@ export const GROUP_CARDS_TOONS_EVENT = 'toonhqplus-group-cards-saved-toons';
 export const GROUP_CARDS_PROGRESS_EVENT = 'toonhqplus-group-cards-progress';
 
 /** Settings a style can support. The Settings tab only shows the ones it lists. */
-export type GroupCardOption = 'colors' | 'district' | 'tight';
+export type GroupCardOption = 'colors' | 'rewards' | 'district' | 'hideSetPlaces' | 'tight';
 
 export const GROUP_CARD_STYLES = [
-  { id: 'toonhq', name: 'ToonHQ', description: "ToonHQ's own cards.", options: [] },
+  { id: 'toonhq', name: 'ToonHQ', description: 'The original cards.', options: [] },
   {
     id: 'drawer',
     name: 'Drawer',
-    description: 'Compact cards with a drawer that slides out to show who is in the group. Join or leave right from the card. Also restyles invasions.',
-    options: ['colors', 'district', 'tight'],
+    description: 'Compact cards with a slide-out member list. Restyles invasions too.',
+    options: ['colors', 'rewards', 'district', 'hideSetPlaces', 'tight'],
   },
 ] as const satisfies readonly { id: string; name: string; description: string; options: readonly GroupCardOption[] }[];
 
@@ -33,16 +33,30 @@ export const GROUP_CARD_COLORS = [
 ] as const;
 export type GroupCardColors = (typeof GROUP_CARD_COLORS)[number]['id'];
 
+/** Ways to show how far a facility gets your promotion. */
+export const GROUP_CARD_REWARDS = [
+  { id: 'runs', name: 'Runs Left' },
+  { id: 'amount', name: 'Reward' },
+  { id: 'ring', name: 'Ring' },
+  { id: 'bottom', name: 'Bar' },
+  { id: 'off', name: 'Off' },
+] as const;
+/** 'side' (a slim bar on the card's right edge) still works, but isn't offered. To bring it back, add it to the list above. */
+export type GroupCardRewards = (typeof GROUP_CARD_REWARDS)[number]['id'] | 'side';
+
 export interface GroupCardSettings {
   style: GroupCardStyleId;
   colors: GroupCardColors;
+  rewards: GroupCardRewards;
   /** Show each group's district. */
   district: boolean;
+  /** Leave out the location of groups that are always in the same place, such as a VP. */
+  hideSetPlaces: boolean;
   /** 0 (roomy) to 100 (tight). */
   tight: number;
 }
 
-export const DEFAULT_GROUP_CARD_SETTINGS: GroupCardSettings = { style: 'toonhq', colors: 'white', district: true, tight: 50 };
+export const DEFAULT_GROUP_CARD_SETTINGS: GroupCardSettings = { style: 'toonhq', colors: 'white', rewards: 'runs', district: true, hideSetPlaces: false, tight: 50 };
 
 /** What the page script is told: the settings, plus what only the extension knows. */
 export interface GroupCardConfig extends GroupCardSettings {
@@ -57,11 +71,13 @@ export interface GroupCardConfig extends GroupCardSettings {
 /** Fills in anything missing or no longer valid, such as a style that was removed. */
 export function normalizeGroupCardSettings(value: unknown): GroupCardSettings {
   const saved = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof GroupCardSettings, unknown>>;
-  const { style, colors, district, tight } = DEFAULT_GROUP_CARD_SETTINGS;
+  const { style, colors, rewards, district, hideSetPlaces, tight } = DEFAULT_GROUP_CARD_SETTINGS;
   return {
     style: GROUP_CARD_STYLES.find(({ id }) => id === saved.style)?.id ?? style,
     colors: GROUP_CARD_COLORS.find(({ id }) => id === saved.colors)?.id ?? colors,
+    rewards: GROUP_CARD_REWARDS.find(({ id }) => id === saved.rewards)?.id ?? rewards,
     district: typeof saved.district === 'boolean' ? saved.district : district,
+    hideSetPlaces: typeof saved.hideSetPlaces === 'boolean' ? saved.hideSetPlaces : hideSetPlaces,
     tight: typeof saved.tight === 'number' && Number.isFinite(saved.tight) ? Math.max(0, Math.min(100, saved.tight)) : tight,
   };
 }

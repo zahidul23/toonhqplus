@@ -34,6 +34,7 @@ import {
   type SavedToonDataSnapshot,
 } from './db';
 import { GroupCardSettings } from './components/GroupCardSettings';
+import { followTrackerToon } from './groupCards';
 import { DISPLAY_MODE_SETTING, normalizeDisplayMode, type DisplayMode } from '../lib/displayMode';
 import { buildSavedToonMap, withSavedToonLock } from './savedToonRecords';
 import { SavedToonSyncStatus } from './SavedToonSyncStatus';
@@ -1479,6 +1480,7 @@ export function SidebarApp() {
   }, []);
 
   const [selectedToonId, setSelectedToonId] = useState<string | null>(null);
+  useEffect(() => followTrackerToon(selectedToonId), [selectedToonId]);
 
   const refresh = useCallback(async () => {
     const [{ favorites: f, blocked: b }, groups, groupMembers, allNotes, ids] = await Promise.all([

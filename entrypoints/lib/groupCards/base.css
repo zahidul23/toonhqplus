@@ -12,3 +12,6 @@ html[data-thqp-cards] .groups-list-leave-active { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .thqp-card-toast { transition: none; }
 }
+
+/* Where a style's tooltips go. Above ToonHQ's dialogs and the sidebar. */
+.thqp-card-tip { position: fixed; z-index: 2147483647; pointer-events: none; }

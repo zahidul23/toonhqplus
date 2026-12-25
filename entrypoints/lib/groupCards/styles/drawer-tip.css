@@ -1,0 +1,51 @@
+/* The Drawer style's promotion tooltip. Its colors are the card's: see the data-thqp-dept rules in drawer.css. */
+.tcl-tip { width: 296px; color: var(--ink); font: 400 13px/18px Roboto, sans-serif; text-align: left; font-variant-numeric: tabular-nums; filter: drop-shadow(0 5px 12px rgba(0, 0, 0, .4)); }
+.tcl-tip * { box-sizing: border-box; }
+.tcl-tip b { font-weight: 700; color: var(--ink); }
+.tcl-tip-face { position: relative; z-index: 1; padding: 11px 14px 10px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 2px var(--edge, transparent); }
+.tcl-tip-top { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+.tcl-tip-top img { width: 38px; height: 38px; flex: none; object-fit: contain; }
+.tcl-tip-top > div { min-width: 0; }
+.tcl-tip h3 { margin: 0; font: 400 20px/23px "ToonHQ Impress", Roboto, sans-serif; color: var(--dept); white-space: nowrap; }
+.tcl-tip-top span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; color: var(--soft); }
+.tcl-tip-top span + span { font-size: 12px; }
+
+.tcl-tip-bar { display: flex; height: 18px; overflow: hidden; border-radius: 9px; background: var(--track, #d3dcd5); }
+.tcl-tip-bar i { flex: none; overflow: hidden; font: 700 11px/18px Roboto, sans-serif; text-align: center; color: var(--ink); }
+.tcl-tip-bar i + i { box-shadow: inset 2px 0 0 var(--card); }
+.tcl-tip-bar .is-have { background: var(--dept); }
+.tcl-tip-bar .is-next { background: color-mix(in srgb, var(--dept) 50%, var(--card)); }
+.tcl-tip-bar .is-later { background: color-mix(in srgb, var(--dept) 17%, var(--card)); color: var(--soft); }
+.tcl-tip-ends, .tcl-tip-row { display: flex; justify-content: space-between; gap: 10px; color: var(--soft); }
+.tcl-tip-ends { margin: 3px 0 6px; font-size: 12px; }
+.tcl-tip-row { line-height: 20px; }
+.tcl-tip p { margin: 4px 0 0; font: inherit; line-height: 16px; color: var(--soft); }
+
+.tcl-tip-chart { position: relative; margin-top: 8px; }
+.tcl-tip-chart svg { display: block; width: 100%; height: 44px; border-bottom: 1px solid color-mix(in srgb, var(--dept) 45%, var(--card)); }
+.tcl-tip-chart rect { fill: color-mix(in srgb, var(--dept) 32%, var(--card)); }
+.tcl-tip-chart rect.is-strong { fill: var(--dept); }
+.tcl-tip-line { position: absolute; top: -3px; height: 50px; margin-left: -1px; border-left: 2px dashed var(--ink); }
+.tcl-tip-axis { position: relative; display: flex; justify-content: space-between; margin-top: 3px; font-size: 11px; line-height: 14px; color: var(--soft); }
+.tcl-tip-marks { position: relative; height: 28px; margin-top: 4px; font-size: 11px; line-height: 14px; text-align: center; color: var(--soft); }
+.tcl-tip-marks b { display: block; font-size: 12px; }
+.tcl-tip-marks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.tcl-tip-axis .is-need { position: absolute; transform: translateX(-50%); font-weight: 700; color: var(--ink); white-space: nowrap; }
+
+.tcl-tip-tray { margin: -10px 12px 0; padding: 17px 8px 7px; border-radius: 0 0 12px 12px; background: var(--tray); }
+.tcl-tip-run { display: grid; grid-template-columns: 1fr auto 38px; gap: 8px; padding: 1px 6px; border-radius: 5px; font-size: 12px; color: var(--soft); white-space: nowrap; }
+.tcl-tip-run > :nth-child(n + 2) { text-align: right; }
+.tcl-tip-run.is-head { font-size: 11px; }
+.tcl-tip-run.is-here, .tcl-tip-run.is-here b { font-weight: 700; color: var(--dept); }
+.tcl-tip-run.is-here { background: var(--card); }
+
+/* The arrow, level with the title. */
+.thqp-card-tip::before { content: ""; position: absolute; z-index: 2; top: var(--toonhq-plus-arrow-top, 30px); right: calc(100% - 1px); border: 8px solid transparent; border-left-width: 0; border-right-color: var(--arrow, #fcfcfc); transform: translateY(-50%); }
+.thqp-card-tip[data-placement="left"]::before { right: auto; left: calc(100% - 1px); border-width: 8px 0 8px 8px; border-color: transparent transparent transparent var(--arrow, #fcfcfc); }
+.thqp-card-tip[data-placement="none"]::before { display: none; }
+.thqp-card-tip:has([data-thqp-colors="light"]) { --arrow: var(--tip-lt); }
+.thqp-card-tip:has([data-thqp-colors="dark"]) { --arrow: var(--tip-dk); }
+.thqp-card-tip:has([data-thqp-dept="sell"]) { --tip-lt: #c3aece; --tip-dk: #5c4667; }
+.thqp-card-tip:has([data-thqp-dept="cash"]) { --tip-lt: #afcdac; --tip-dk: #496544; }
+.thqp-card-tip:has([data-thqp-dept="law"]) { --tip-lt: #abbbd7; --tip-dk: #445367; }
+.thqp-card-tip:has([data-thqp-dept="boss"]) { --tip-lt: #c4b39d; --tip-dk: #665947; }

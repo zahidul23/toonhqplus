@@ -11,13 +11,26 @@ import type { ToonTrackerData } from './tracker';
 
 const send = (type: string, detail: unknown) => window.dispatchEvent(new CustomEvent(type, { detail: JSON.stringify(detail) }));
 
-/** The current toon's promotion progress, by department. */
+// The toon picked in this page's Toon Tracker, or null until it has one.
+let trackerToon: string | null = null;
+let trackerToonChanged: (() => void) | null = null;
+/** Keeps the cards' promotion progress on the toon the Toon Tracker shows. */
+export function followTrackerToon(id: string | null) {
+  if (id === trackerToon) return;
+  trackerToon = id;
+  trackerToonChanged?.();
+}
+
+/** A toon's promotion progress, by department. */
 function suitProgress(tracker: ToonTrackerData | null | undefined) {
   const data = tracker?.data;
   if (!data?.toon || !data.cogsuits) return null;
   const suits = Object.values(data.cogsuits).filter(suit => suit?.hasDisguise && suit.department).map(suit => [
     suit.department.toLowerCase().replace(/bot$/, ''),
-    { maxed: suit.level >= 50, current: suit.promotion?.current ?? 0, target: suit.promotion?.target ?? 0 },
+    {
+      maxed: suit.level >= 50, current: suit.promotion?.current ?? 0, target: suit.promotion?.target ?? 0, level: suit.level,
+      name: suit.suit && suit.suit.name.replace(/\u0003/g, '') + (suit.version === 2 ? ' v2.0' : ''),
+    },
   ]);
   return { name: data.toon.name, suits: Object.fromEntries(suits) };
 }
@@ -43,7 +56,9 @@ export function startGroupCards(ctx: ContentScriptContext) {
       element.remove();
       script = 'ready';
       sendAll();
-      void requestProgress();
+      void loadProgress();
+      // In case a game is already running.
+      browser.runtime.sendMessage({ type: 'GET_TRACKER_STATUS' }).catch(() => { });
     };
     element.onerror = () => {
       element.remove();
@@ -66,25 +81,37 @@ export function startGroupCards(ctx: ContentScriptContext) {
     else if (script === 'none' && config.style !== 'toonhq') loadScript();
   }
 
-  const handleProgress = (message: any) => {
-    if (message?.type !== 'TRACKER_STATUS_UPDATED') return;
-    const next = suitProgress(message.toonTrackerData);
-    if (!next || JSON.stringify(next) === JSON.stringify(progress)) return;
+  const setProgress = (data: ToonTrackerData | null | undefined) => {
+    const next = suitProgress(data);
+    if (JSON.stringify(next) === JSON.stringify(progress)) return;
     progress = next;
     if (script === 'ready') send(GROUP_CARDS_PROGRESS_EVENT, progress);
   };
 
-  /** Starts from the last toon the Toon Tracker saved, then asks for live data in case the game is running. */
-  async function requestProgress() {
+  let request = 0;
+  /**
+   * Loads the selected toon's latest data, which is saved whether or not its
+   * game is running. Until the Toon Tracker has been opened on this page, that's
+   * the toon it would open with.
+   */
+  async function loadProgress(live?: ToonTrackerData) {
+    const current = ++request;
     try {
-      const { lastId } = await browser.runtime.sendMessage({ type: 'GET_TOON_DATA', toonId: 'last-id' }) ?? {};
-      const saved = lastId ? await browser.runtime.sendMessage({ type: 'GET_TOON_DATA', toonId: lastId }) : null;
-      if (!progress) handleProgress({ type: 'TRACKER_STATUS_UPDATED', toonTrackerData: saved?.data });
-      await browser.runtime.sendMessage({ type: 'GET_TRACKER_STATUS' });
+      const id = trackerToon ?? (await browser.runtime.sendMessage({ type: 'GET_TOON_DATA', toonId: 'last-id' }))?.lastId;
+      const liveId = live?.data?.toon?.id;
+      const data = live && (!id || String(liveId) === String(id)) ? live
+        : id ? (await browser.runtime.sendMessage({ type: 'GET_TOON_DATA', toonId: String(id) }))?.data : null;
+      if (current === request && !ctx.isInvalid) setProgress(data);
     } catch (error) {
-      console.warn('[ToonHQ+] Could not load promotion progress for the group cards:', error);
+      if (!ctx.isInvalid) console.warn('[ToonHQ+] Could not load promotion progress for the group cards:', error);
     }
   }
+
+  // Sent whenever a connected game reports something, for the main game only.
+  const handleProgress = (message: any) => {
+    if (message?.type === 'TRACKER_STATUS_UPDATED' && script === 'ready') void loadProgress(message.toonTrackerData ?? undefined);
+  };
+  trackerToonChanged = () => { if (script === 'ready') void loadProgress(); };
 
   const handleSettingChange = (event: Event) => {
     if ((event as CustomEvent).detail?.store === 'settings') loadSettings().catch(console.error);
@@ -92,6 +119,7 @@ export function startGroupCards(ctx: ContentScriptContext) {
   window.addEventListener('toonhqplus-db-changed', handleSettingChange);
   browser.runtime.onMessage.addListener(handleProgress);
   ctx.onInvalidated(() => {
+    trackerToonChanged = null;
     window.removeEventListener('toonhqplus-db-changed', handleSettingChange);
     try { browser.runtime.onMessage.removeListener(handleProgress); } catch { /* The extension is already gone. */ }
     // Put ToonHQ's cards back, since ours need the extension's files.

@@ -2,9 +2,11 @@
 // district, and a drawer that slides out with who is in it.
 import { esc, TOONHQ_ASSETS } from '../html.ts';
 import { departmentName } from '../model.ts';
-import type { GroupCardContext, GroupCardModel, GroupCardStyle, ToonPicture } from '../types.ts';
+import type { GroupCardContext, GroupCardModel, GroupCardStyle, PromotionProgress, ToonPicture } from '../types.ts';
+import { amount, promotionTip, runsLeft } from './drawerTip.ts';
 import cardCss from './drawer.css?inline';
 import invasionCss from './drawer-invasions.css?inline';
+import tipCss from './drawer-tip.css?inline';
 
 const svg = (box: string, body: string) => `<svg class="tcl-i" viewBox="${box}" aria-hidden="true">${body}</svg>`;
 const ICON = {
@@ -148,13 +150,31 @@ function tabs(m: GroupCardModel): string {
 
 // --- The card -------------------------------------------------------------------
 
-/** How far this run gets your promotion: what you have, what it adds for sure, and what it might add (moving stripes). */
-function promotionBar({ promotion: p }: GroupCardModel): string {
-  if (!p || p.state === 'maxed' || p.state === 'full') return '';
+// How far this run gets your promotion. Every display uses the same three parts:
+// what you have, what this run adds for sure, and what it might add (moving stripes).
+
+function promotionBar(p: PromotionProgress, vertical = false): string {
+  const [start, size] = vertical ? ['bottom', 'height'] : ['left', 'width'];
   const parts = ([['is-have', 0, p.have], ['is-gain', p.have, p.low], ['is-maybe', p.have + p.low, p.high - p.low]] as const)
-    .filter(([, , size]) => size > 0.05)
-    .map(([className, from, size]) => `<i class="${className}" style="bottom:${from.toFixed(1)}%;height:${size.toFixed(1)}%"></i>`);
-  return `<span class="tcl-promo is-${p.state}" role="img" aria-label="${esc(p.title)}" title="${esc(p.title)}"><span class="tcl-fill">${parts.join('')}</span></span>`;
+    .filter(([, , length]) => length > 0.05)
+    .map(([className, from, length]) => `<i class="${className}" style="${start}:${from.toFixed(1)}%;${size}:${length.toFixed(1)}%"></i>`);
+  return `<span class="tcl-fill">${parts.join('')}</span>`;
+}
+
+function promotion(m: GroupCardModel, { config }: GroupCardContext): string {
+  const p = m.promotion;
+  // A boss promotes you instead of giving points; its card gets a tag.
+  if (!p || p.state === 'maxed' || m.kind === 'boss') return '';
+  const wrap = (contents: string, style = '') =>
+    `<span class="tcl-promo tcl-promo--${config.rewards}" role="img" aria-label="${esc(p.title)}" tabindex="0" data-promo-tip${style}>${contents}</span>`;
+  if (config.rewards === 'side') return wrap(promotionBar(p, true));
+  if (config.rewards === 'bottom') return wrap(promotionBar(p));
+  if (config.rewards === 'ring') {
+    return wrap(`<span class="tcl-ring"><img src="${esc(config.assets)}images/cog-emblems/${m.dept}.webp" alt=""></span>`,
+      ` style="--have:${p.have.toFixed(1)}%;--low:${(p.have + p.low).toFixed(1)}%;--high:${(p.have + p.high).toFixed(1)}%"`);
+  }
+  const [big, small] = config.rewards === 'amount' ? amount(p) : runsLeft(p);
+  return wrap(`<b${big.length > 5 ? ' class="is-long"' : ''}>${big}</b>${promotionBar(p)}<small>${small}</small>`);
 }
 
 /** Whoever has taken over the building. */
@@ -189,16 +209,22 @@ function body(m: GroupCardModel, context: GroupCardContext): string {
   if (m.kind === 'boss' && m.promotion?.state === 'yes') {
     tags.push(`<span class="is-ready" title="${esc(m.promotion.title)}">Promotion ready</span>`);
   }
-  const side = invader(m) || bossReward(m, context) || (m.kind === 'boss' ? '' : promotionBar(m));
+  const progress = promotion(m, context);
+  // The bottom bar goes under the text, so it stops where the picture starts.
+  const below = context.config.rewards === 'bottom' ? progress : '';
+  const side = invader(m) || bossReward(m, context) || (below ? '' : progress);
+  // Titles that need a smaller size to stay on one line next to something wide.
+  const longTitle = m.invasion ? / Building$/.test(m.title) : m.title.length > 14 && side && side === progress && context.config.rewards !== 'side';
   return `<div class="tcl-body"><div class="tcl-img" style="background-image:url('${esc(m.image)}')"></div>`
-    + `<div class="tcl-main"><h3${m.invasion && / Building$/.test(m.title) ? ' class="is-long"' : ''}>${esc(m.title)}</h3>${tags.length ? `<div class="tcl-tags">${tags.join('')}</div>` : ''}${place(m, context)}</div>${side}</div>`;
+    + `<div class="tcl-main"><h3${longTitle ? ' class="is-long"' : ''}>${esc(m.title)}</h3>${tags.length ? `<div class="tcl-tags">${tags.join('')}</div>` : ''}${place(m, context)}${below}</div>${side}</div>`;
 }
 
 export const drawerStyle: GroupCardStyle = {
-  css: `${cardCss}\n${invasionCss}`,
+  css: [cardCss, invasionCss, tipCss].join('\n'),
   fonts: { 'ToonHQ Impress': 'ImpressBT-latin.woff2' }, // The game's menu font.
   className: (m, { colors }) => ['tcl', 'tcl-tabs', `k-${m.kind}`, `th-${colors} d-${m.dept ?? 'neutral'}`,
     m.full && !m.member && 'is-fullgroup'].filter(Boolean).join(' '),
+  promotionTip,
   render: (m, context) => tabs(m) + body(m, context) + drawer(m, context),
   preview(card, players) {
     card.querySelectorAll<HTMLElement>('[data-seats]').forEach(seat => seat.classList.toggle('is-ghost', Number(seat.dataset.seats) <= players));

@@ -4,6 +4,7 @@ import { SidebarApp } from './SidebarApp';
 import { extractToonName, getCogValueFromName, getAverageSuitValue } from './toonUtils';
 import { getCogNameForLevel, getCJDifficultyTier, getCEODifficultyTier, getGroupBossTier } from './bossTiers';
 import { BOSS_TOOLTIP_ARROW_TOP, BOSS_TOOLTIP_CSS, bossTooltipClass, renderBossTooltip, type BossTooltipInput } from './bossTooltip';
+import { placeSideTooltip } from '../lib/sideTooltip';
 import { disposeBoardingStatus } from './boardingStatus';
 import { getNativeBridge } from './nativeBridge';
 import { createNativeGroupTracker } from './nativeGroupTracker';
@@ -1712,19 +1713,7 @@ function showBossTooltip(tag: HTMLElement) {
   tooltip.innerHTML = renderBossTooltip(tier);
   document.body.appendChild(tooltip);
 
-  // Open to the right of the anchor (or left if there is no room) with the
-  // arrow beside the header, pointing at the anchor. Shift up only if the
-  // tooltip would run off the bottom of the viewport.
-  const anchorRect = tag.getBoundingClientRect();
-  const tooltipRect = tooltip.getBoundingClientRect();
-  const fitsRight = anchorRect.right + 12 + tooltipRect.width <= window.innerWidth - 8;
-  const left = fitsRight ? anchorRect.right + 12 : Math.max(8, anchorRect.left - 12 - tooltipRect.width);
-  const centerY = anchorRect.top + anchorRect.height / 2;
-  const top = Math.max(8, Math.min(window.innerHeight - tooltipRect.height - 8, centerY - BOSS_TOOLTIP_ARROW_TOP));
-  tooltip.style.left = `${left}px`;
-  tooltip.style.top = `${top}px`;
-  tooltip.style.setProperty('--toonhq-plus-arrow-top', `${centerY - top}px`);
-  tooltip.dataset.placement = fitsRight ? 'right' : 'left';
+  placeSideTooltip(tooltip, tag, BOSS_TOOLTIP_ARROW_TOP);
   tag.setAttribute('aria-describedby', tooltip.id);
   activeDistrictTooltip = tooltip;
   activeDistrictTooltipAnchor = tag;

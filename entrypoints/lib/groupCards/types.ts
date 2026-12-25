@@ -1,3 +1,4 @@
+import type { Payout } from './payouts.ts';
 import type { GroupCardConfig } from './settings.ts';
 
 export type Department = 'sell' | 'cash' | 'law' | 'boss';
@@ -26,6 +27,24 @@ export interface PromotionProgress {
   have: number;
   low: number;
   high: number;
+  /** Points still needed, and the least and most this run usually gives (0 for a boss). */
+  need: number;
+  least: number;
+  most: number;
+  current: number;
+  target: number;
+  /** What the department's points are called, such as "merits". */
+  points: string;
+  toon: string;
+  /** "Loan Shark, Level 30", or the department's name if the suit isn't known. */
+  suit: string;
+  /** The chance this run is enough. Two different numbers if the group leaves something out. */
+  chance: [number, number];
+  /** Runs like this one until the promotion. */
+  runs: { fewest: number; most: number };
+  payouts: Payout[];
+  /** Why the run's range is wide, if the group leaves something out. */
+  note: string;
   title: string;
 }
 
@@ -44,6 +63,8 @@ export interface GroupCardModel {
   image: string;
   /** Street, playground or Cog HQ. Empty when the group doesn't have one. */
   place: string;
+  /** This kind of group is always in that place. */
+  placeIsSet: boolean;
   playground: { id: string; name: string } | null;
   /** Whose Cog HQ `place` is in, if it is in one. */
   placeDept: Department | null;
@@ -93,6 +114,7 @@ export interface GroupCardContext {
  *   data-act="join" | "leave" | "open"  a button
  *   data-seats="2"                      joins with that many players
  *   data-boss-tip                       shows the Fires/Lawyers tooltip
+ *   data-promo-tip                      shows the promotion progress tooltip
  * Clicking anywhere else on the card opens ToonHQ's group window.
  */
 export interface GroupCardStyle {
@@ -103,6 +125,8 @@ export interface GroupCardStyle {
   className(model: GroupCardModel, context: GroupCardContext): string;
   /** The card's contents. Escape anything that came from a player with esc(). */
   render(model: GroupCardModel, context: GroupCardContext): string;
+  /** What pops up beside a data-promo-tip element. */
+  promotionTip?(model: GroupCardModel, context: GroupCardContext): string;
   /** The pointer or focus is on a seat (its number), the Join button (1), or neither (0). */
   preview?(card: HTMLElement, players: number): void;
   /** A picture inside the card failed to load. */
