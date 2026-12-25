@@ -22,3 +22,22 @@ export function placeSideTooltip(tooltip: HTMLElement, anchor: Element, arrowTop
   tooltip.style.setProperty('--toonhq-plus-arrow-top', `${centerY - top}px`);
   tooltip.dataset.placement = fitsRight ? 'right' : 'left';
 }
+
+/** For these events, listened for on the window, `closesTooltip` tells whether an open tooltip should go. */
+export const TOOLTIP_CLOSING_EVENTS = ['pointerdown', 'wheel', 'scroll', 'resize'];
+export function closesTooltip(tooltip: HTMLElement, { type, target }: Event): boolean {
+  if (type === 'pointerdown') return !(target instanceof Node && tooltip.contains(target));
+  // The page can scroll by itself when its content changes. Don't interrupt someone using the tooltip for that.
+  return type !== 'scroll' || !tooltip.matches(':hover');
+}
+
+/**
+ * Call when the pointer or focus leaves a tooltip or its anchor. Leaves time to
+ * move from one to the other, and keeps the tooltip while either is in use.
+ */
+export function hideTooltipSoon(tooltip: HTMLElement, getAnchor: () => Element | undefined, hide: () => void) {
+  setTimeout(() => {
+    const inUse = [tooltip, getAnchor()].some(element => element?.matches(':hover, :focus-visible'));
+    if (tooltip.isConnected && !inUse) hide();
+  }, 200);
+}

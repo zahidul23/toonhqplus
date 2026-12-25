@@ -35,3 +35,10 @@ export function chanceOf([average, spread]: Payout, need: number, runs = 1): num
   // A standard approximation of the bell curve's running total.
   return 1 / (1 + Math.exp(-1.5976 * z - 0.07056 * z ** 3));
 }
+
+/** A shorter run with this share of the battles it could have left out. */
+export function partialPayout(id: FacilityId, share: number): Payout {
+  const [[most, wide], [least, narrow]] = FACILITY_PAYOUTS[id];
+  const between = (from: number, to: number) => from + (to - from) * share;
+  return [Math.round(between(least, most)), Math.sqrt(between(narrow ** 2, wide ** 2))];
+}

@@ -157,16 +157,18 @@
 .tcl-promo--runs, .tcl-promo--amount { flex: 0 0 calc(var(--side) + 14px); padding-right: 8px; display: flex; flex-direction: column; justify-content: center; gap: calc(5px - 3px * var(--thqp-card-tight, .5)); color: var(--dept); text-align: center; white-space: nowrap; }
 .tcl-promo b { font: 400 calc(26px - 4px * var(--thqp-card-tight, .5))/1 "Luckiest Guy", sans-serif; padding-top: .16em; }
 .tcl-promo b.is-long { font-size: 18px; }
-.tcl-promo small { font: 400 12px/13px Roboto, sans-serif; color: var(--soft); }
+.tcl-promo small { font: 700 12px/13px Roboto, sans-serif; color: var(--ink); white-space: nowrap; }
 .tcl-promo:is(.tcl-promo--runs, .tcl-promo--amount) .tcl-fill { height: 7px; border-radius: 4px; }
-.tcl-promo--ring { flex: 0 0 calc(70px - 6px * var(--thqp-card-tight, .5)); display: grid; place-items: center; padding-right: 6px; }
-.tcl-ring { position: relative; width: calc(56px - 10px * var(--thqp-card-tight, .5)); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--dept) 0 var(--have), var(--gain) 0 var(--low), color-mix(in srgb, var(--gain) 50%, var(--card)) 0 var(--high), var(--track, #d3dcd5) 0); }
+.tcl-promo--ring { flex: 0 0 calc(70px - 6px * var(--thqp-card-tight, .5)); display: grid; place-content: center; justify-items: center; gap: 3px; padding-right: 6px; }
+.tcl-ring { position: relative; width: calc(50px - 8px * var(--thqp-card-tight, .5)); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--dept) 0 var(--have), var(--gain) 0 var(--low), color-mix(in srgb, var(--gain) 50%, var(--card)) 0 var(--high), var(--track, #d3dcd5) 0); }
 .tcl-ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--card); }
 .tcl-ring img { position: absolute; inset: 25%; width: 50%; height: 50%; object-fit: contain; }
 /* The bar sits in the text's column, and the text moves up to make room for it. */
 .tcl-tabs .tcl-main:has(> .tcl-promo--bottom) { position: relative; padding-bottom: 8px; }
 .tcl-promo--bottom { position: absolute; left: 0; right: 0; bottom: 0; }
 .tcl-promo--bottom .tcl-fill { height: 8px; }
+.tcl-promo--bottom small { position: absolute; right: 9px; bottom: 11px; }
+.tcl-main:has(> .tcl-promo--bottom) .tcl-place { padding-right: 72px; }
 .tcl-promo--side { position: relative; flex: 0 0 calc(18px - 4px * var(--thqp-card-tight, .5)); }
 .tcl-promo--side .tcl-fill { position: absolute; inset: 0; }
 .tcl-promo--side .tcl-fill i { top: auto; bottom: auto; left: 0; right: 0; }

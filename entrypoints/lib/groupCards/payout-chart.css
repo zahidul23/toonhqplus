@@ -1,0 +1,37 @@
+/* The payout graph, and the tooltip that shows it next to a reward. */
+.thqp-payout { position: relative; margin-top: 8px; cursor: crosshair; touch-action: pan-y; }
+.thqp-payout svg { display: block; width: 100%; height: 44px; border-bottom: 1px solid color-mix(in srgb, var(--dept) 45%, var(--card)); }
+.thqp-payout rect { fill: color-mix(in srgb, var(--dept) 32%, var(--card)); }
+.thqp-payout rect.is-strong { fill: var(--dept); }
+.thqp-payout b { font-weight: 700; color: var(--ink); }
+.thqp-payout-line { position: absolute; top: -3px; height: 50px; margin-left: -1px; border-left: 2px dashed var(--ink); }
+.thqp-payout-marks { position: relative; height: 28px; margin-top: 4px; font-size: 11px; line-height: 14px; text-align: center; color: var(--soft); }
+.thqp-payout-marks b { display: block; font-size: 12px; }
+.thqp-payout-marks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.thqp-payout-marks:has(.is-need) span:not(.is-need) b { font-weight: 400; color: var(--soft); }
+.thqp-payout-reading { display: none; position: absolute; bottom: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; text-align: center; white-space: nowrap; color: var(--soft); }
+.thqp-payout-reading b { display: block; font-size: 12px; }
+/* While reading a bar: it and everything above it stand out. */
+.thqp-payout.is-reading .thqp-payout-reading { display: block; }
+.thqp-payout.is-reading .thqp-payout-marks { visibility: hidden; }
+.thqp-payout.is-reading rect { fill: color-mix(in srgb, var(--dept) 32%, var(--card)); }
+.thqp-payout.is-reading rect.is-above { fill: var(--dept); }
+.thqp-payout.is-reading rect.is-read { fill: var(--ink); }
+
+.thqp-payout-tip {
+  --ink: #fff; --soft: #eef2ef;
+  position: fixed; z-index: 2147483647; box-sizing: border-box; width: 296px; padding: 11px 14px 10px; border-radius: 12px;
+  background: var(--card); box-shadow: inset 0 0 0 2px var(--edge), 0 5px 12px rgba(0, 0, 0, .4);
+  color: var(--ink); font: 400 13px/18px Roboto, sans-serif; text-align: left; font-variant-numeric: tabular-nums;
+}
+.thqp-payout-tip[data-dept="sell"] { --dept: #e1c6ed; --card: #695076; --edge: #5c4667; }
+.thqp-payout-tip[data-dept="cash"] { --dept: #c7ecc2; --card: #56754f; --edge: #496544; }
+.thqp-payout-tip[data-dept="law"] { --dept: #c2d7f4; --card: #505f75; --edge: #445367; }
+.thqp-payout-tip[data-dept="boss"] { --dept: #e1ccb3; --card: #76654f; --edge: #665947; }
+.thqp-payout-tip h3 { margin: 0; font: 700 14px/18px Roboto, sans-serif; color: var(--dept); }
+.thqp-payout-run + .thqp-payout-run { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--edge); }
+.thqp-payout-tip p { margin: 6px 0 0; font: 400 11px/14px Roboto, sans-serif; color: var(--soft); }
+.thqp-payout-tip:has(.is-reading) p { visibility: hidden; }
+.thqp-payout-tip::before { content: ""; position: absolute; top: var(--toonhq-plus-arrow-top, 20px); right: calc(100% - 1px); border: 8px solid transparent; border-left-width: 0; border-right-color: var(--edge); transform: translateY(-50%); }
+.thqp-payout-tip[data-placement="left"]::before { right: auto; left: calc(100% - 1px); border-width: 8px 0 8px 8px; border-color: transparent transparent transparent var(--edge); }
+.thqp-payout-tip[data-placement="none"]::before { display: none; }

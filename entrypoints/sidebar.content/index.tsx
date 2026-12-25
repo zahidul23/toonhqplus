@@ -5,6 +5,9 @@ import { extractToonName, getCogValueFromName, getAverageSuitValue } from './too
 import { getCogNameForLevel, getCJDifficultyTier, getCEODifficultyTier, getGroupBossTier } from './bossTiers';
 import { BOSS_TOOLTIP_ARROW_TOP, BOSS_TOOLTIP_CSS, bossTooltipClass, renderBossTooltip, type BossTooltipInput } from './bossTooltip';
 import { placeSideTooltip } from '../lib/sideTooltip';
+import { averageText, runsInTitle } from '../lib/groupCards/payoutChart';
+import payoutChartCss from '../lib/groupCards/payout-chart.css?inline';
+import { leavePayoutTip, showPayoutTip } from './payoutTip';
 import { disposeBoardingStatus } from './boardingStatus';
 import { getNativeBridge } from './nativeBridge';
 import { createNativeGroupTracker } from './nativeGroupTracker';
@@ -562,6 +565,8 @@ function injectHighlightStyles() {
     // }
 
     ${BOSS_TOOLTIP_CSS}
+    ${payoutChartCss}
+    .toonhq-plus-payout { cursor: help; text-decoration: underline dotted; text-underline-offset: 4px; }
     /* buttons injected inside toon element */
     .toonhq-plus-buttons {
       display: inline-flex;
@@ -2193,71 +2198,11 @@ export default defineContentScript({
       return false;
     }
 
-    const getFacilityRewards = (title: string) => {
-      let rewardType = "";
-      let rewardAmount = "";
-      if (title.includes('factory')) {
-        rewardType = "Merits";
-        rewardAmount = "350 - 1630";
-        if (title.includes('scrap')) {
-          rewardAmount = "350 - 638";
-          if (title.includes('short')) {
-            rewardAmount = "350 - 356";
-          }
-          if (title.includes('long')) {
-            rewardAmount = "596 - 638";
-          }
-        }
-        if (title.includes('steel')) {
-          rewardAmount = "867 - 1630";
-          if (title.includes('short')) {
-            rewardAmount = "867 - 950";
-          }
-          if (title.includes('long')) {
-            rewardAmount = "1525 - 1630";
-          }
-        }
-      }
-      if (title.includes('mint')) {
-        rewardType = "Cogbucks";
-        rewardAmount = "702 - 1850";
-        if (title.includes('coin')) {
-          rewardAmount = "702 - 807";
-        }
-        if (title.includes('bullion')) {
-          rewardAmount = "1626 - 1850";
-        }
-      }
-      if (title.includes('da office')) {
-        rewardType = "Jury Notices";
-        rewardAmount = "781 - 2082";
-        if (title.includes('junior')) {
-          rewardAmount = "781 - 889";
-        }
-        if (title.includes('senior')) {
-          rewardAmount = "1854 - 2082";
-        }
-      }
-      if (title.includes('cog golf')) {
-        rewardType = "Stock Options";
-        rewardAmount = "882 - 2305";
-        if (title.includes('fairway')) {
-          rewardAmount = "882 - 975";
-        }
-        if (title.includes('fringe')) {
-          rewardAmount = "2097 - 2305";
-        }
-      }
-      return { rewardType, rewardAmount };
-    }
-
     const insertFacilityRewards = (d: HTMLElement) => {
       const h4 = d.querySelector('h4');
       if (!h4) return;
-      const title = h4.innerText.toLowerCase().trim();
-      const { rewardType, rewardAmount } = getFacilityRewards(title);
-
-      if (!rewardType || !rewardAmount) return;
+      const runs = runsInTitle(h4.innerText);
+      if (!runs.length) return;
 
       const parentDiv = document.querySelector(".row.text-center:has(.col-6)");
       if (parentDiv) {
@@ -2267,9 +2212,12 @@ export default defineContentScript({
         const rewardDiv = document.createElement("div");
         rewardDiv.className = "col-6 col-sm-3";
         rewardDiv.innerHTML = `
-          <h6>${rewardType}</h6>
-          <p>${rewardAmount}</p>
+          <h6>${{ sell: 'Merits', cash: 'Cogbucks', law: 'Jury Notices', boss: 'Stock Options' }[runs[0].dept]}</h6>
+          <p><span class="toonhq-plus-payout" tabindex="0">${averageText(runs)}</span></p>
         `;
+        const amount = rewardDiv.querySelector('span')!;
+        for (const type of ['mouseenter', 'focus']) amount.addEventListener(type, () => showPayoutTip(amount, runs));
+        for (const type of ['mouseleave', 'blur']) amount.addEventListener(type, leavePayoutTip);
         parentDiv.appendChild(rewardDiv);
       }
 

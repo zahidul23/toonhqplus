@@ -3,10 +3,11 @@
 import { esc, TOONHQ_ASSETS } from '../html.ts';
 import { departmentName } from '../model.ts';
 import type { GroupCardContext, GroupCardModel, GroupCardStyle, PromotionProgress, ToonPicture } from '../types.ts';
-import { amount, promotionTip, runsLeft } from './drawerTip.ts';
+import { amount, pointsLeft, promotionTip, runsLeft } from './drawerTip.ts';
 import cardCss from './drawer.css?inline';
 import invasionCss from './drawer-invasions.css?inline';
 import tipCss from './drawer-tip.css?inline';
+import chartCss from '../payout-chart.css?inline';
 
 const svg = (box: string, body: string) => `<svg class="tcl-i" viewBox="${box}" aria-hidden="true">${body}</svg>`;
 const ICON = {
@@ -167,14 +168,15 @@ function promotion(m: GroupCardModel, { config }: GroupCardContext): string {
   if (!p || p.state === 'maxed' || m.kind === 'boss') return '';
   const wrap = (contents: string, style = '') =>
     `<span class="tcl-promo tcl-promo--${config.rewards}" role="img" aria-label="${esc(p.title)}" tabindex="0" data-promo-tip${style}>${contents}</span>`;
+  const left = p.state === 'full' ? 'Ready' : pointsLeft(p);
   if (config.rewards === 'side') return wrap(promotionBar(p, true));
-  if (config.rewards === 'bottom') return wrap(promotionBar(p));
+  if (config.rewards === 'bottom') return wrap(`<small>${left}</small>${promotionBar(p)}`);
   if (config.rewards === 'ring') {
-    return wrap(`<span class="tcl-ring"><img src="${esc(config.assets)}images/cog-emblems/${m.dept}.webp" alt=""></span>`,
+    return wrap(`<span class="tcl-ring"><img src="${esc(config.assets)}images/cog-emblems/${m.dept}.webp" alt=""></span><small>${left}</small>`,
       ` style="--have:${p.have.toFixed(1)}%;--low:${(p.have + p.low).toFixed(1)}%;--high:${(p.have + p.high).toFixed(1)}%"`);
   }
-  const [big, small] = config.rewards === 'amount' ? amount(p) : runsLeft(p);
-  return wrap(`<b${big.length > 5 ? ' class="is-long"' : ''}>${big}</b>${promotionBar(p)}<small>${small}</small>`);
+  const big = config.rewards === 'amount' ? amount(p) : runsLeft(p);
+  return wrap(`<b${big.length > 5 ? ' class="is-long"' : ''}>${big}</b>${promotionBar(p)}<small>${pointsLeft(p)}</small>`);
 }
 
 /** Whoever has taken over the building. */
@@ -220,7 +222,7 @@ function body(m: GroupCardModel, context: GroupCardContext): string {
 }
 
 export const drawerStyle: GroupCardStyle = {
-  css: [cardCss, invasionCss, tipCss].join('\n'),
+  css: [cardCss, invasionCss, chartCss, tipCss].join('\n'),
   fonts: { 'ToonHQ Impress': 'ImpressBT-latin.woff2' }, // The game's menu font.
   className: (m, { colors }) => ['tcl', 'tcl-tabs', `k-${m.kind}`, `th-${colors} d-${m.dept ?? 'neutral'}`,
     m.full && !m.member && 'is-fullgroup'].filter(Boolean).join(' '),

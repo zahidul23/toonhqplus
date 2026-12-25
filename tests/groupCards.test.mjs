@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { DEFAULT_GROUP_CARD_SETTINGS, GROUP_CARD_STYLES, normalizeGroupCardSettings } from '../entrypoints/lib/groupCards/settings.ts';
 import { departmentRuns, describeGroup, facilityReward, promotionProgress, runsNeeded } from '../entrypoints/lib/groupCards/model.ts';
 import { chanceOf, FACILITY_PAYOUTS } from '../entrypoints/lib/groupCards/payouts.ts';
-import { amount, promotionTip, runsLeft, runsText } from '../entrypoints/lib/groupCards/styles/drawerTip.ts';
+import { amount, pointsLeft, promotionTip, runsLeft, runsText } from '../entrypoints/lib/groupCards/styles/drawerTip.ts';
+import { averageText, chanceLabel, payoutRun, renderPayoutTip, runsInTitle } from '../entrypoints/lib/groupCards/payoutChart.ts';
 import { esc } from '../entrypoints/lib/groupCards/html.ts';
 
 const data = (extra = {}) => ({ progress: null, toony: new Set(), stinky: new Set(), ...extra });
@@ -79,15 +80,32 @@ test('promotion progress says whether a run is enough', () => {
 test('cards show the average run', () => {
   const card = (text, options, current) => {
     const progress = { name: 'Flippy', suits: { cash: { maxed: false, current, target: 8900 } } };
-    return text(describeGroup(makeStore(), group({ type: 4, options }), null, data({ progress })).promotion).join(' ');
+    return text(describeGroup(makeStore(), group({ type: 4, options }), null, data({ progress })).promotion);
   };
-  assert.equal(card(amount, [18], 8150), '~756 63% chance');
-  assert.equal(card(amount, [20], 0), '~1,739 8,900 to go');
-  assert.equal(card(amount, [], 0), '756+ 8,900 to go');
-  assert.equal(card(runsLeft, [18], 8150), '~1 run to go');
-  assert.equal(card(runsLeft, [18], 8110), '~2 runs to go');
-  assert.equal(card(runsLeft, [20], 3000), '4 runs to go');
-  assert.equal(card(runsLeft, [], 0), '5+ runs to go');
+  assert.equal(card(amount, [18], 8150), '~756');
+  assert.equal(card(amount, [20], 0), '~1,739');
+  assert.equal(card(amount, [], 0), '756+');
+  assert.equal(card(runsLeft, [18], 8150), '~1 run');
+  assert.equal(card(runsLeft, [18], 8110), '~2 runs');
+  assert.equal(card(runsLeft, [20], 3000), '4 runs');
+  assert.equal(card(runsLeft, [], 0), '5+ runs');
+});
+
+test('rewards outside the cards use the same averages', () => {
+  const read = title => { const runs = runsInTitle(title); return runs.length ? `${averageText(runs)} ${runs.length}` : ''; };
+  assert.equal(read('Long Steel Factory'), '~1,627 1');
+  assert.equal(read('Scrap Factory'), '~353–635 2');
+  assert.equal(read('Factory'), '~353–1,627 4');
+  assert.equal(read('Minimal Coin Mint'), '~660 1');
+  assert.equal(read('Mint'), '~756–1,739 2');
+  assert.equal(read('Senior DA Office'), '~1,972 1');
+  assert.equal(read('Cog Golf - First Fairway'), '~933 1');
+  assert.equal(read('VP'), '');
+  // From the short route up to the long one, a battle at a time.
+  assert.deepEqual([0, 1, 5, 6].map(battles => payoutRun('steel', battles)).map(run => `${run.name} ${run.payout[0]}`),
+    ['Short Steel Factory 871', 'Short Steel Factory, +1 Battle 997', 'Short Steel Factory, +5 Battles 1501', 'Long Steel Factory 1627']);
+  assert.deepEqual([0.0001, 0.0312, 0.623, 0.995, 0.9999].map(chanceLabel), ['under 0.1%', '3.1%', '62%', '99.5%', 'over 99.9%']);
+  assert.equal(renderPayoutTip(runsInTitle('Factory')).match(/<svg/g).length, 4);
 });
 
 test('field office merits are shown as estimates', () => {
@@ -96,16 +114,16 @@ test('field office merits are shown as estimates', () => {
     const model = describeGroup(makeStore(), group({ type: 49, options: [] }), null, data({ progress }));
     const tip = promotionTip(model, { config: { assets: '/' }, colors: 'white' }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const here = /is-here"><span>(.*?)</.exec(promotionTip(model, { config: { assets: '/' }, colors: 'white' }))[1];
-    return { here, p: model.promotion, card: [...runsLeft(model.promotion), ...amount(model.promotion)].join(' '), tip };
+    return { here, p: model.promotion, card: [runsLeft, amount, pointsLeft].map(text => text(model.promotion)).join(' '), tip };
   };
   const far = office(1000);
   assert.equal(far.here, '4 Star Field Office');
-  assert.equal(far.card, '~4 runs to go ~2,600 7,900 to go');
+  assert.equal(far.card, '~4 runs ~2,600 7,900 left');
   assert.match(far.tip, /~4 runs to promotion .* This run ~2,600 Left after this run ~5,300 .* 4 Star Field Office ~2,600 ~4 /);
   assert.match(far.p.title, /This run usually gives about 2,600\.$/);
   // Never promises that a run is enough, however little is left.
   const near = office(8800);
-  assert.equal(near.card, '~1 run to go ~2,600 may be enough');
+  assert.equal(near.card, '~1 run ~2,600 100 left');
   assert.match(near.tip, /~1 run to promotion .* Left after this run Probably none /);
 });
 
@@ -116,7 +134,7 @@ test('the promotion tooltip explains the run and compares the others', () => {
     return { html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() };
   };
   const far = tip({ current: 3000 });
-  assert.match(far.text, /^4 runs to promotion Mr\. Hollywood, Level 28 Flippy &lt;3 1 2 3 4 3,000 merits 8,900 99% of runs give \+1,608–1,646 Left after this run 4,254–4,292 1,608 0.5% get less 1,627 average 1,646 0.5% get more Run Usually gives Runs /);
+  assert.match(far.text, /^4 runs to promotion Mr\. Hollywood, Level 28 Flippy &lt;3 1 2 3 4 5,900 merits left 3,000 \/ 8,900 99% of runs give \+1,608–1,646 Left after this run 4,254–4,292 1,608 0.5% get less 1,627 average 1,646 0.5% get more Run Usually gives Runs /);
   assert.match(far.text, /Long Steel Factory 1,608–1,646 4 1 Star Field Office ~1,400 ~5 Short Steel Factory 861–881 7 /);
   assert.equal(far.html.match(/is-here/g).length, 1);
   assert.ok(far.html.includes('<svg'));
@@ -126,7 +144,7 @@ test('the promotion tooltip explains the run and compares the others', () => {
   // When this run might be the last one, the chart marks what is needed.
   const near = tip({}, { type: 4, options: [18] });
   assert.match(near.text, /^1–2 runs to promotion Cashbot Flippy &lt;3 .* 99% of runs give \+692–820 Chance it’s enough 63% .* 750 needed /);
-  assert.ok(near.html.includes('tcl-tip-line'));
+  assert.ok(near.html.includes('thqp-payout-line'));
   assert.match(tip({ current: 7500 }).text, /^Last run! .* Left after this run None /);
   assert.match(tip({ current: 8900 }).text, /^Ready for promotion .* Beat the VP to be promoted\.$/);
   assert.deepEqual(['1', '1–2', '4+'], [[1, 1], [1, 2], [4, 15]].map(([fewest, most]) => runsText({ fewest, most })));

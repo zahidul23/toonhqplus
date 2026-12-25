@@ -6,7 +6,8 @@
 import type { GroupCardConfig } from './settings.ts';
 import { describeGroup, type GroupCardData } from './model.ts';
 import type { GroupCardContext, GroupCardModel, GroupCardStyle } from './types.ts';
-import { placeSideTooltip } from '../sideTooltip.ts';
+import { closesTooltip, hideTooltipSoon, placeSideTooltip, TOOLTIP_CLOSING_EVENTS } from '../sideTooltip.ts';
+import { handlePayoutChartKey, watchPayoutCharts } from './payoutChartInput.ts';
 import { labelInvasionCards, unlabelInvasionCards } from './invasionCards.ts';
 import baseCss from './base.css?inline';
 
@@ -221,7 +222,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
 
   // --- The promotion tooltip ------------------------------------------------------
 
-  let tip: { element: HTMLElement; anchor: HTMLElement; card: HTMLElement } | null = null;
+  let tip: { element: HTMLElement; anchor: HTMLElement; card: HTMLElement; html: string } | null = null;
   function hideTip() {
     tip?.element.remove();
     tip?.anchor.removeAttribute('aria-describedby');
@@ -229,10 +230,16 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
   }
 
   function showTip(anchor: HTMLElement) {
-    hideTip();
     const card = anchor.closest<HTMLElement>(CARD_SELECTOR);
     const model = card && cards.get(card)?.model;
     const html = model && style?.promotionTip?.(model, context());
+    // Nothing new to say, so don't interrupt someone reading its graph.
+    if (tip && tip.card === card && tip.html === html) {
+      tip.anchor = anchor;
+      anchor.setAttribute('aria-describedby', tip.element.id);
+      return;
+    }
+    hideTip();
     if (!html) return;
     const element = document.createElement('div');
     element.className = 'thqp-card-tip';
@@ -241,8 +248,9 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     element.innerHTML = html;
     document.body.appendChild(element); // Cards clip what sticks out of them.
     placeSideTooltip(element, anchor, 30);
+    watchPayoutCharts(element);
     anchor.setAttribute('aria-describedby', element.id);
-    tip = { element, anchor, card };
+    tip = { element, anchor, card, html };
   }
 
   /** Redrawing a card replaces what the open tooltip belongs to. */
@@ -253,9 +261,17 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
   }
 
   function handleTip(event: Event) {
-    const anchor = (event.target as Element).closest?.<HTMLElement>('[data-promo-tip]');
-    if (!anchor || anchor.contains((event as MouseEvent).relatedTarget as Node | null)) return;
-    if (event.type === 'mouseout' || event.type === 'focusout') hideTip(); else showTip(anchor);
+    const over = (event.target as Element).closest?.<HTMLElement>('[data-promo-tip], .thqp-card-tip');
+    if (!over || over.contains((event as MouseEvent).relatedTarget as Node | null)) return;
+    if (event.type === 'mouseout' || event.type === 'focusout') {
+      if (tip) hideTooltipSoon(tip.element, () => tip?.anchor, hideTip);
+    } else if (over !== tip?.element) showTip(over);
+  }
+
+  function handleTipKey(event: KeyboardEvent) {
+    if (!tip) return;
+    if (event.key === 'Escape') hideTip();
+    else if (document.activeElement === tip.anchor) handlePayoutChartKey(tip.element, event);
   }
 
   // --- Starting and stopping ----------------------------------------------------
@@ -290,7 +306,12 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
         document.addEventListener(type, handlePreview, { signal });
         document.addEventListener(type, handleTip, { signal });
       }
-      for (const type of ['pointerdown', 'scroll', 'resize']) window.addEventListener(type, hideTip, { capture: true, signal });
+      for (const type of TOOLTIP_CLOSING_EVENTS) {
+        window.addEventListener(type, event => {
+          if (tip && closesTooltip(tip.element, event)) hideTip();
+        }, { capture: true, passive: true, signal });
+      }
+      document.addEventListener('keydown', handleTipKey, { signal });
       document.addEventListener('error', event => {
         const image = event.target;
         if (image instanceof HTMLImageElement && image.closest(CARD_SELECTOR)) style?.imageFailed?.(image, context());

@@ -1,4 +1,7 @@
 import { GagButton as SharedGagButton, SosStars, SosCardImage } from './components/GagButton';
+import { averageText, payoutRun } from '../lib/groupCards/payoutChart';
+import type { FacilityId } from '../lib/groupCards/payouts';
+import { PayoutHint } from './components/PayoutHint';
 import type { GagTooltipContent } from './components/GagButton';
 import { SelectedGagSlot } from './components/Cog/SelectedGagSlot';
 import { CalculatorPortalProvider, useCalculatorPortal } from './components/CalculatorPortal';
@@ -32,8 +35,7 @@ type SelectedGagCell = { trackId: AllowedGagTrackId; gagIndex: number; variant: 
 
 type FacilitySubtype = {
   name: string;
-  minReward: number;
-  maxReward: number;
+  payout: FacilityId;
   bossHealth: number;
   shortName: string;
 };
@@ -240,8 +242,8 @@ const FACILITIES_INFO: FacilityInfo[] = [
     cardBg: '#7b00ae',
     cardBorder: '#9d4edd',
     subtypes: [
-      { name: 'Scrap Factory', minReward: 350, maxReward: 638, bossHealth: 250, shortName: 'Scrap' },
-      { name: 'Steel Factory', minReward: 867, maxReward: 1630, bossHealth: 750, shortName: 'Steel' },
+      { name: 'Scrap Factory', payout: 'scrap', bossHealth: 250, shortName: 'Scrap' },
+      { name: 'Steel Factory', payout: 'steel', bossHealth: 750, shortName: 'Steel' },
     ],
   },
   {
@@ -255,8 +257,8 @@ const FACILITIES_INFO: FacilityInfo[] = [
     cardBg: '#238b39',
     cardBorder: '#22c55e',
     subtypes: [
-      { name: 'Coin Mint', minReward: 702, maxReward: 807, bossHealth: 750, shortName: 'Coin' },
-      { name: 'Bullion Mint', minReward: 1626, maxReward: 1850, bossHealth: 1150, shortName: 'Bullion' },
+      { name: 'Coin Mint', payout: 'coin', bossHealth: 750, shortName: 'Coin' },
+      { name: 'Bullion Mint', payout: 'bullion', bossHealth: 1150, shortName: 'Bullion' },
     ],
   },
   {
@@ -270,8 +272,8 @@ const FACILITIES_INFO: FacilityInfo[] = [
     cardBg: '#2e5db1',
     cardBorder: '#60a5fa',
     subtypes: [
-      { name: 'Junior Wing', minReward: 781, maxReward: 889, bossHealth: 1100, shortName: 'Junior' },
-      { name: 'Senior Wing', minReward: 1854, maxReward: 2082, bossHealth: 1500, shortName: 'Senior' },
+      { name: 'Junior Wing', payout: 'junior', bossHealth: 1100, shortName: 'Junior' },
+      { name: 'Senior Wing', payout: 'senior', bossHealth: 1500, shortName: 'Senior' },
     ],
   },
   {
@@ -285,8 +287,8 @@ const FACILITIES_INFO: FacilityInfo[] = [
     cardBg: '#4a3728',
     cardBorder: '#8c5d3d',
     subtypes: [
-      { name: 'The First Fairway', minReward: 882, maxReward: 975, bossHealth: 1300, shortName: 'Fairway' },
-      { name: 'The Final Fringe', minReward: 2097, maxReward: 2305, bossHealth: 1750, shortName: 'Fringe' },
+      { name: 'The First Fairway', payout: 'fairway', bossHealth: 1300, shortName: 'Fairway' },
+      { name: 'The Final Fringe', payout: 'fringe', bossHealth: 1750, shortName: 'Fringe' },
     ],
   },
 ];
@@ -1713,12 +1715,14 @@ function BoilerCalculator() {
 // ─── Facilities tab subcomponents ─────────────────────────────────────────────
 
 function FacilitySubtypeRow({ subtype, rewardLabel }: { subtype: FacilitySubtype; rewardLabel: string }) {
+  const runs = [payoutRun(subtype.payout), payoutRun(subtype.payout, 'shorter')];
+  const isFactory = runs[0].dept === 'sell';
   return (
     <div className='flex gap-2'>
       <div className="flex flex-1 justify-between gap-2 px-2 py-1.5 rounded-lg bg-black/20 border border-white/5">
         <p className="text-sm font-bold text-white">{subtype.name}</p>
         <p className="text-sm font-bold text-white/95 text-right">
-          {subtype.minReward}-{subtype.maxReward} {rewardLabel}
+          <PayoutHint runs={runs} focusable={false}>{averageText(isFactory ? runs : runs.slice(0, 1))} {rewardLabel}</PayoutHint>
         </p>
       </div>
       <div className="flex w-[160px] justify-center gap-2 px-2 py-1.5 rounded-lg bg-black/20 border border-white/5">
@@ -1842,12 +1846,8 @@ function RewardSkipTable({ facility }: { facility: FacilityInfo }) {
   const skipRows = useMemo(() => {
     const allRows = [];
     for (let i = 0; i <= facility.maxSkips; i++) {
-      const values = facility.subtypes.map(s => {
-        const range = s.maxReward - s.minReward;
-        const step = range / (facility.maxSkips || 1);
-        return Math.round(s.maxReward - (i * step));
-      });
-      allRows.push({ skips: i, values });
+      const battles = i === 0 ? 'full' : i === facility.maxSkips ? 'shorter' : facility.maxSkips - i;
+      allRows.push({ skips: i, runs: facility.subtypes.map(s => payoutRun(s.payout, battles)) });
     }
 
     if (facility.id !== 'sellbot') {
@@ -1891,9 +1891,9 @@ function RewardSkipTable({ facility }: { facility: FacilityInfo }) {
                       {label}
                     </span>
                   </td>
-                  {row.values.map((val, idx) => (
+                  {row.runs.map((run, idx) => (
                     <td key={idx} className="px-3 py-2.5 text-center text-lg font-black text-white tabular-nums">
-                      ~{val}
+                      <PayoutHint runs={[run]}>{averageText([run])}</PayoutHint>
                     </td>
                   ))}
                 </tr>
