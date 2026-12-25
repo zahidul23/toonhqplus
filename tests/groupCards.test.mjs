@@ -117,14 +117,14 @@ test('field office merits are shown as estimates', () => {
     return { here, p: model.promotion, card: [runsLeft, amount, pointsLeft].map(text => text(model.promotion)).join(' '), tip };
   };
   const far = office(1000);
-  assert.equal(far.here, '4 Star Field Office');
-  assert.equal(far.card, '~4 runs ~2,600 7,900 left');
-  assert.match(far.tip, /~4 runs to promotion .* This run ~2,600 Left after this run ~5,300 .* 4 Star Field Office ~2,600 ~4 /);
+  assert.equal(far.here, '4 Star');
+  assert.equal(far.card, '~4 runs ~2,600 7,900 to go');
+  assert.match(far.tip, /~4 runs to promotion .* This Run ~2,600 Left after ~5,300 Runs Needed .* Field Offices 1 Star ~6 2 Star ~5 3 Star ~4 4 Star ~4 $/);
   assert.match(far.p.title, /This run usually gives about 2,600\.$/);
   // Never promises that a run is enough, however little is left.
   const near = office(8800);
-  assert.equal(near.card, '~1 run ~2,600 100 left');
-  assert.match(near.tip, /~1 run to promotion .* Left after this run Probably none /);
+  assert.equal(near.card, '~1 run ~2,600 100 to go');
+  assert.match(near.tip, /~1 run to promotion .* Left after Probably none /);
 });
 
 test('the promotion tooltip explains the run and compares the others', () => {
@@ -134,8 +134,7 @@ test('the promotion tooltip explains the run and compares the others', () => {
     return { html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() };
   };
   const far = tip({ current: 3000 });
-  assert.match(far.text, /^4 runs to promotion Mr\. Hollywood, Level 28 Flippy &lt;3 1 2 3 4 5,900 merits left 3,000 \/ 8,900 99% of runs give \+1,608–1,646 Left after this run 4,254–4,292 1,608 0.5% get less 1,627 average 1,646 0.5% get more Run Usually gives Runs /);
-  assert.match(far.text, /Long Steel Factory 1,608–1,646 4 1 Star Field Office ~1,400 ~5 Short Steel Factory 861–881 7 /);
+  assert.match(far.text, /^4 runs to promotion Flippy &lt;3 Mr\. Hollywood, Level 28 1 2 3 4 5,900 to go 3,000 \/ 8,900 This Run ~1,627 Left after ~4,273 1,608 low 1,627 average 1,646 high Runs Needed Long Steel Factory 4 Short Steel Factory 7 .* Field Offices 1 Star ~5 /);
   assert.equal(far.html.match(/is-here/g).length, 1);
   assert.ok(far.html.includes('<svg'));
   // A vague group lights up every factory it could be, but no field office, and has no chart.
@@ -143,10 +142,10 @@ test('the promotion tooltip explains the run and compares the others', () => {
   assert.equal(tip({ current: 3000 }, { options: [] }).html.match(/is-here/g).length, 4);
   // When this run might be the last one, the chart marks what is needed.
   const near = tip({}, { type: 4, options: [18] });
-  assert.match(near.text, /^1–2 runs to promotion Cashbot Flippy &lt;3 .* 99% of runs give \+692–820 Chance it’s enough 63% .* 750 needed /);
+  assert.match(near.text, /^1–2 runs to promotion Flippy &lt;3 Cashbot .* This Run ~756 Chance it’s enough 63% .* 750 needed /);
   assert.ok(near.html.includes('thqp-payout-line'));
-  assert.match(tip({ current: 7500 }).text, /^Last run! .* Left after this run None /);
-  assert.match(tip({ current: 8900 }).text, /^Ready for promotion .* Beat the VP to be promoted\.$/);
+  assert.match(tip({ current: 7500 }).text, /^Last run! .* Left after None /);
+  assert.match(tip({ current: 8900 }).text, /^Ready for promotion .* Beat the VP 8,900 \/ 8,900$/);
   assert.deepEqual(['1', '1–2', '4+'], [[1, 1], [1, 2], [4, 15]].map(([fewest, most]) => runsText({ fewest, most })));
   assert.deepEqual(runsNeeded(5000, [FACILITY_PAYOUTS.scrap[1], FACILITY_PAYOUTS.steel[0]]), { fewest: 4, most: 15 });
   assert.deepEqual(departmentRuns('cash').map(run => run.title), ['Bullion Mint', 'Coin Mint']);

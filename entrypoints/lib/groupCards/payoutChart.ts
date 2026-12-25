@@ -28,7 +28,7 @@ export function payoutChart(payout: Payout, need?: number): string {
   const mark = (reward: number, label: string, className = '') =>
     `<span${className} style="left:${Math.max(6, Math.min(94, at(reward))).toFixed(1)}%"><b>${num(reward)}</b>${label}</span>`;
   const marks = need === undefined
-    ? mark(low, '0.5% get less') + mark(average, 'average') + mark(high, '0.5% get more')
+    ? mark(low, 'low') + mark(average, 'average') + mark(high, 'high')
     : mark(from, '') + mark(need, 'needed', ' class="is-need"') + mark(from + width, '');
   return `<div class="thqp-payout" data-payout="${average},${spread}"><svg viewBox="0 0 100 44" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`
     + (need === undefined ? '' : `<span class="thqp-payout-line" style="left:${at(need).toFixed(1)}%"></span>`)

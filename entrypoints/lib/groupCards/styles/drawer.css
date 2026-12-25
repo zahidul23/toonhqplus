@@ -168,7 +168,7 @@
 .tcl-promo--bottom { position: absolute; left: 0; right: 0; bottom: 0; }
 .tcl-promo--bottom .tcl-fill { height: 8px; }
 .tcl-promo--bottom small { position: absolute; right: 9px; bottom: 11px; }
-.tcl-main:has(> .tcl-promo--bottom) .tcl-place { padding-right: 72px; }
+.tcl-main:has(> .tcl-promo--bottom) .tcl-place { padding-right: 80px; }
 .tcl-promo--side { position: relative; flex: 0 0 calc(18px - 4px * var(--thqp-card-tight, .5)); }
 .tcl-promo--side .tcl-fill { position: absolute; inset: 0; }
 .tcl-promo--side .tcl-fill i { top: auto; bottom: auto; left: 0; right: 0; }

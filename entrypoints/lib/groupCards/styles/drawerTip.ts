@@ -1,5 +1,5 @@
-// The Drawer style's promotion wording and tooltip. The tooltip is a bigger version of the card, with the
-// department's other runs in the tray.
+// The Drawer style's promotion wording and tooltip. The tooltip looks like the card, with a section each
+// for the promotion, this run and all of the department's runs.
 import { esc } from '../html.ts';
 import { bossName, chanceText, departmentRuns, runsNeeded } from '../model.ts';
 import { payoutChart } from '../payoutChart.ts';
@@ -17,7 +17,7 @@ export const runsText = ({ fewest, most }: PromotionProgress['runs']) =>
 const typicalReward = (p: PromotionProgress) => Math.min(...p.payouts.map(([average]) => average));
 
 /** What the promotion still needs. */
-export const pointsLeft = (p: PromotionProgress) => p.state === 'full' ? 'for promotion' : `${num(p.need)} left`;
+export const pointsLeft = (p: PromotionProgress) => p.state === 'full' ? 'for promotion' : `${num(p.need)} to go`;
 
 /** For the card, above what is left. */
 export function runsLeft(p: PromotionProgress): string {
@@ -50,30 +50,38 @@ export function promotionTip({ dept, kind, promotion: p }: GroupCardModel, { con
   const ready = p.state === 'full';
   const about = isEstimate(p.payouts) ? '~' : '';
   const title = ready ? 'Ready for promotion' : p.state === 'yes' ? 'Last run!' : `${about}${runsText(p.runs)} run${p.runs.most === 1 ? '' : 's'} to promotion`;
+  const section = (name: string, value: string, body: string) =>
+    `<section><div class="tcl-tip-row is-head"><h4>${name}</h4><b>${value}</b></div>${body}</section>`;
   const row = (name: string, value: string) => `<div class="tcl-tip-row"><span>${name}</span><b>${value}</b></div>`;
 
-  let details = '';
-  if (ready) details = `<p>Beat the ${bossName(dept)} to be promoted.</p>`;
-  else {
+  let thisRun = '';
+  if (!ready) {
     // A group that leaves something out has several payouts, so there is no one chart to draw.
     const only = p.payouts.length === 1 && p.payouts[0][1] ? p.payouts[0] : null;
-    details = row(only ? '99% of runs give' : 'This run', about ? `~${num(p.least)}` : `+${range(p.least, p.most)}`);
-    if (p.state === 'maybe' && only) details += row('Chance it’s enough', chanceText(p.chance[0]));
-    else {
-      details += row('Left after this run', p.state === 'yes' ? 'None' : about && p.need <= p.least ? 'Probably none' : about + range(Math.max(0, p.need - p.most), Math.max(0, p.need - p.least)));
-      if (p.note) details += `<p>${esc(p.note)}</p>`;
-    }
-    if (only) details += payoutChart(only, p.state === 'maybe' ? p.need : undefined);
+    const average = only ? only[0] : p.least;
+    const single = only || p.least === p.most;
+    const left = single ? num(Math.max(0, p.need - average)) : range(Math.max(0, p.need - p.most), Math.max(0, p.need - p.least));
+    thisRun = section('This Run', single ? `~${num(average)}` : range(p.least, p.most),
+      (p.state === 'maybe' && only ? row('Chance it’s enough', chanceText(p.chance[0]))
+        : row('Left after', p.state === 'yes' ? 'None' : single && left === '0' ? 'Probably none' : (single ? '~' : '') + left))
+      + (p.note ? `<p>${esc(p.note)}</p>` : '')
+      + (only ? payoutChart(only, p.state === 'maybe' ? p.need : undefined) : ''));
   }
-  const others = ready ? '' : `<div class="tcl-tip-tray"><div class="tcl-tip-run is-head"><span>Run</span><span>Usually gives</span><span>Runs</span></div>${
-    departmentRuns(dept).map(run => {
-      const here = run.kind === kind && run.payouts.some(([average]) => p.payouts.some(payout => payout[0] === average));
-      const needed = runsNeeded(p.need, run.payouts);
-      const rough = isEstimate(run.payouts) ? '~' : '';
-      return `<div class="tcl-tip-run${here ? ' is-here' : ''}"><span>${run.title}</span><span>${rough}${range(run.least, run.most)}</span><b>${rough}${range(needed.fewest, needed.most)}</b></div>`;
-    }).join('')}</div>`;
+  const runs = departmentRuns(dept).map(run => {
+    const { fewest, most } = runsNeeded(p.need, run.payouts);
+    return {
+      ...run,
+      here: run.kind === kind && run.payouts.some(([average]) => p.payouts.some(payout => payout[0] === average)) ? ' is-here' : '',
+      needed: `<b>${isEstimate(run.payouts) ? '~' : ''}${range(fewest, most)}</b>`,
+    };
+  });
+  const offices = runs.filter(run => run.kind === 'office').sort((a, b) => a.most - b.most);
+  const allRuns = ready ? '' : section('Runs Needed', '', runs.filter(run => run.kind !== 'office').map(run => `<div class="tcl-tip-row${run.here}"><span>${run.title}</span>${run.needed}</div>`).join('')
+    + (offices.length ? `<div class="tcl-tip-row is-group"><span>Field Offices</span></div><div class="tcl-tip-offices">${
+      offices.map((run, i) => `<div class="tcl-tip-office${run.here}"><span>${i + 1} Star</span>${run.needed}</div>`).join('')}</div>` : ''));
 
-  return `<div class="tcl-tip" data-thqp-dept="${dept}" data-thqp-colors="${colors}"><div class="tcl-tip-face">`
-    + `<div class="tcl-tip-top"><img src="${esc(config.assets)}images/cog-emblems/${dept}.webp" alt=""><div><h3>${title}</h3><span>${esc(p.suit)}</span><span>${esc(p.toon)}</span></div></div>`
-    + `${runBar(p)}<div class="tcl-tip-ends"><b>${ready ? '' : `${num(p.need)} ${p.points} left`}</b><span>${num(p.current)} / ${num(p.target)}</span></div>${details}</div>${others}</div>`;
+  return `<div class="tcl-tip" data-thqp-dept="${dept}" data-thqp-colors="${colors}">`
+    + `<div class="tcl-tip-top"><img src="${esc(config.assets)}images/cog-emblems/${dept}.webp" alt=""><div><h3>${title}</h3><span>${esc(p.toon)}</span></div></div>`
+    + section(esc(p.suit), '', `${runBar(p)}<div class="tcl-tip-ends"><b>${ready ? `Beat the ${bossName(dept)}` : pointsLeft(p)}</b><span>${num(p.current)} / ${num(p.target)}</span></div>`)
+    + `${thisRun}${allRuns}</div>`;
 }

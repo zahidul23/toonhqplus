@@ -98,6 +98,6 @@ export function groupCardConfig(values: Record<string, unknown>, assets: string)
  * unseen, so they don't flash up before ours are drawn.
  */
 export const GROUP_CARDS_WAITING = 'data-thqp-cards-waiting';
-export const GROUP_CARDS_WAITING_CSS = `html[${GROUP_CARDS_WAITING}] :is(.groups-list-item:not(.thqp-card-ready) > .info-card, .info-card--invasions:not([data-thqp-dept])) { visibility: hidden !important; }`;
+export const GROUP_CARDS_WAITING_CSS = `html[${GROUP_CARDS_WAITING}] :is(.groups-list-item:not(:has(> .thqp-card)) > .info-card, .info-card--invasions:not([data-thqp-dept])) { visibility: hidden !important; }`;
 /** Never hide them for longer than this, in case something went wrong. */
 export const GROUP_CARDS_WAITING_MS = 4000;

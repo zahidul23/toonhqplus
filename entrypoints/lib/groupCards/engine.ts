@@ -12,7 +12,6 @@ import { labelInvasionCards, unlabelInvasionCards } from './invasionCards.ts';
 import baseCss from './base.css?inline';
 
 const HOST = 'thqp-card';
-const READY = 'thqp-card-ready';
 const CARD_SELECTOR = `.groups-list-item > .${HOST}`;
 
 interface Card { html: string; className: string; model: GroupCardModel }
@@ -41,7 +40,6 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
   function clear() {
     hideTip();
     document.querySelectorAll(CARD_SELECTOR).forEach(card => card.remove());
-    document.querySelectorAll(`.${READY}`).forEach(item => item.classList.remove(READY));
     unlabelInvasionCards();
     delete root.dataset.thqpCards;
     root.removeAttribute(GROUP_CARDS_WAITING);
@@ -92,10 +90,8 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
         if (last?.html !== next.html) host.innerHTML = next.html;
         if (last?.model.id !== model.id) host.dataset.groupId = String(model.id);
         cards.set(host, next);
-        item.classList.add(READY);
       } catch (error) {
         // Show ToonHQ's card rather than nothing if a group has a shape we don't know.
-        item.classList.remove(READY);
         host?.remove();
         console.warn('[ToonHQ+] Could not draw a group card:', error);
       }
@@ -213,6 +209,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     const model = card && cards.get(card)?.model;
     if (!card || !model) return;
     event.stopPropagation();
+    hideTip();
     const control = target.closest<HTMLElement>('[data-act], [data-seats]');
     if (control?.dataset.seats) return join(card, model, Number(control.dataset.seats));
     if (control?.dataset.act === 'join') return join(card, model, 1);
@@ -234,7 +231,11 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
   // --- The promotion tooltip ------------------------------------------------------
 
   let tip: { element: HTMLElement; anchor: HTMLElement; card: HTMLElement; html: string } | null = null;
+  /** Showing it for a card waits a moment, so it doesn't pop up while the pointer is on its way somewhere else. */
+  const TIP_DELAY = 250;
+  let tipTimer: ReturnType<typeof setTimeout> | undefined;
   function hideTip() {
+    clearTimeout(tipTimer);
     tip?.element.remove();
     tip?.anchor.removeAttribute('aria-describedby');
     tip = null;
@@ -258,7 +259,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     element.setAttribute('role', 'tooltip');
     element.innerHTML = html;
     document.body.appendChild(element); // Cards clip what sticks out of them.
-    placeSideTooltip(element, anchor, 30);
+    placeSideTooltip(element, card, 30);
     watchPayoutCharts(element);
     anchor.setAttribute('aria-describedby', element.id);
     tip = { element, anchor, card, html };
@@ -271,12 +272,35 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     if (anchor) showTip(anchor); else hideTip();
   }
 
+  /** Hovering anywhere on a card shows it. So does focusing the promotion progress. */
   function handleTip(event: Event) {
-    const over = (event.target as Element).closest?.<HTMLElement>('[data-promo-tip], .thqp-card-tip');
-    if (!over || over.contains((event as MouseEvent).relatedTarget as Node | null)) return;
+    const target = event.target as Element;
+    const from = (event as MouseEvent).relatedTarget as Element | null;
+    const over = target.closest?.<HTMLElement>(`${CARD_SELECTOR}, .thqp-card-tip`);
+    if (!over) return;
     if (event.type === 'mouseout' || event.type === 'focusout') {
-      if (tip) hideTooltipSoon(tip.element, () => tip?.anchor, hideTip);
-    } else if (over !== tip?.element) showTip(over);
+      if (over.contains(from)) return;
+      clearTimeout(tipTimer);
+      if (tip) hideTooltipSoon(tip.element, () => tip?.card.matches(':hover') ? tip.card : tip?.anchor, hideTip);
+      return;
+    }
+    const progress = target.closest<HTMLElement>('[data-promo-tip]');
+    if (event.type === 'focusin' || over === tip?.element) {
+      if (progress) showTip(progress);
+      return;
+    }
+    // Parts of the card with a tooltip of their own.
+    const others = '[data-boss-tip], [data-tooltip]';
+    if (target.closest(others)) return hideTip();
+    if (tip?.card === over || (!progress && over.contains(from) && !from?.closest(others))) return;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => {
+      const anchor = over.matches(':hover') && over.querySelector<HTMLElement>('[data-promo-tip]');
+      if (!anchor) return;
+      showTip(anchor);
+      // With no room beside the card it would cover the drawer, so only the progress itself shows it.
+      if (tip?.element.dataset.placement === 'none' && !anchor.matches(':hover')) hideTip();
+    }, progress ? 0 : TIP_DELAY);
   }
 
   function handleTipKey(event: KeyboardEvent) {

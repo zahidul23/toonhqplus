@@ -114,7 +114,7 @@ export interface GroupCardContext {
  *   data-act="join" | "leave" | "open"  a button
  *   data-seats="2"                      joins with that many players
  *   data-boss-tip                       shows the Fires/Lawyers tooltip
- *   data-promo-tip                      shows the promotion progress tooltip
+ *   data-promo-tip                      the promotion progress; hovering its card shows the tooltip
  * Clicking anywhere else on the card opens ToonHQ's group window.
  */
 export interface GroupCardStyle {
@@ -125,7 +125,7 @@ export interface GroupCardStyle {
   className(model: GroupCardModel, context: GroupCardContext): string;
   /** The card's contents. Escape anything that came from a player with esc(). */
   render(model: GroupCardModel, context: GroupCardContext): string;
-  /** What pops up beside a data-promo-tip element. */
+  /** What pops up beside a card with a data-promo-tip element. */
   promotionTip?(model: GroupCardModel, context: GroupCardContext): string;
   /** The pointer or focus is on a seat (its number), the Join button (1), or neither (0). */
   preview?(card: HTMLElement, players: number): void;
