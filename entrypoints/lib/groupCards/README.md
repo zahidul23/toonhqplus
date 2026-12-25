@@ -12,6 +12,9 @@ Replaces the cards on ToonHQ's group list with a style picked in Settings > Grou
 `entrypoints/group-cards.ts` runs this in the page, because ToonHQ's data can only be read there.
 `entrypoints/sidebar.content/groupCards.ts` loads that script and sends it the settings, saved toons and promotion progress.
 
+The invasions page keeps ToonHQ's own cards. `invasionCards.ts` labels each one with its department and colors, and a style
+can restyle them with CSS alone (see `styles/drawer-invasions.css`).
+
 ## Adding a style
 
 1. Add it to `GROUP_CARD_STYLES` in `settings.ts`. `options` lists the settings it supports, and only those are shown.

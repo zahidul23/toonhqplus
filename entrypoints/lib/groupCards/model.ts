@@ -17,7 +17,7 @@ const DEPARTMENTS: Record<Department, { bot: string; points: string }> = {
   law: { bot: 'Lawbot', points: 'jury notices' },
   boss: { bot: 'Bossbot', points: 'stock options' },
 };
-const DEPARTMENT_BY_BOT: Record<string, Department> = { Sellbot: 'sell', Cashbot: 'cash', Lawbot: 'law', Bossbot: 'boss' };
+export const DEPARTMENT_BY_BOT: Record<string, Department> = { Sellbot: 'sell', Cashbot: 'cash', Lawbot: 'law', Bossbot: 'boss' };
 export const departmentName = (dept: Department) => DEPARTMENTS[dept].bot;
 
 // ToonHQ's group type and option ids.

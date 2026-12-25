@@ -1,0 +1,50 @@
+/* Drawer's look for ToonHQ's own invasion cards.
+   The labels these rules rely on are set in ../invasionCards.ts. */
+html[data-thqp-cards="drawer"] .info-card[data-thqp-dept] {
+  --tabbed: var(--tab, var(--dept)); --shade: var(--track, #cfdcd2); --pill: var(--chip, #e6ebe7); --pill-ink: var(--chip-ink, #33443a);
+  height: auto; min-height: calc(96px - 34px * var(--thqp-card-tight, .5)); margin: calc(42px - 8px * var(--thqp-card-tight, .5)) 0 calc(18px - 4px * var(--thqp-card-tight, .5));
+  overflow: visible; isolation: isolate; background: none !important; box-shadow: none !important; border: 0; color: var(--ink) !important;
+  container-type: inline-size;
+
+  /* The card's face. It is a layer of its own so the tray can slide under it. */
+  &::before { content: ""; position: absolute; inset: 0; border-radius: 12px; background: var(--card); box-shadow: 0 3px 6px rgba(0, 0, 0, .18); }
+  &::after { content: ""; position: absolute; inset: 0; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--edge, transparent); pointer-events: none; }
+
+  .info-card__image {
+    position: relative; flex: 0 0 calc(84px - 12px * var(--thqp-card-tight, .5)); width: auto; height: auto; margin: 0; align-self: stretch;
+    border-radius: 12px 0 0 12px; background-color: color-mix(in srgb, var(--dept) 22%, var(--card)); background-position: center top; background-size: auto 100%; background-repeat: no-repeat;
+  }
+  .info-card__content {
+    position: static; flex: 1; min-width: 0; align-self: center; display: flex; flex-direction: column; align-items: flex-start;
+    padding: calc(8px - 5px * var(--thqp-card-tight, .5)) calc(11px - 2px * var(--thqp-card-tight, .5));
+  }
+  .info-card__title {
+    position: relative; order: 1; margin: 0; color: var(--dept) !important; text-transform: none; letter-spacing: 0; font: 400 calc(22px - 2px * var(--thqp-card-tight, .5))/1.15 "ToonHQ Impress", Roboto, sans-serif;
+    span { font-size: inherit !important; line-height: inherit !important; }
+  }
+  .info-card__content > p { position: relative; margin: 0; color: var(--soft); font: 400 14px/calc(18px - 2px * var(--thqp-card-tight, .5)) Roboto, sans-serif; }
+
+  /* The district on a tab, the Cogs defeated as a pill, the time left, then the progress tray. */
+  .info-card__content > p:first-of-type {
+    position: absolute; right: 12px; left: auto; top: auto; bottom: calc(100% - 1px); display: flex; align-items: center; height: calc(24px - 4px * var(--thqp-card-tight, .5));
+    padding: 0 10px; border-radius: 10px 10px 0 0; background: var(--tabbed) !important; color: #fff !important; font: 700 13px/1 Roboto, sans-serif; white-space: nowrap;
+  }
+  .info-card__content > p:nth-of-type(2) {
+    order: 2; margin: calc(4px - 2px * var(--thqp-card-tight, .5)) 0; padding: 0 6px; border-radius: 4px; background: var(--pill); color: var(--pill-ink);
+    font-weight: 700; font-size: 12px;
+  }
+  .time-remaining { order: 3; font-variant-numeric: tabular-nums; }
+  .progress-bar {
+    position: absolute; z-index: -1; left: 12px; right: 12px; bottom: -11px; height: 22px; margin: 0; padding: 14px 12px 3px; overflow: visible;
+    border-radius: 0 0 10px 10px; background: linear-gradient(var(--shade) 0 0) content-box, var(--tray); box-shadow: 0 3px 6px rgba(0, 0, 0, .18);
+  }
+  .progress-bar__inner { height: 5px; border-radius: 0; background: var(--dept); }
+
+  /* The district markers, shaped like the ones on group cards. */
+  .toonhq-plus-indicator { height: 15px; border-radius: 5px; box-shadow: none; }
+  .toonhq-plus-capacity { padding: 0 5px; font: 700 12px/15px "Roboto Condensed", sans-serif; }
+  .toonhq-plus-capacity--red, .toonhq-plus-speedchat-only { background: #dc2626 !important; }
+  .toonhq-plus-capacity--green { background: #168653 !important; }
+  .toonhq-plus-capacity--blue { background: #2563eb !important; }
+  .toonhq-plus-speedchat-only { width: 21px; svg { width: 13px; height: 13px; } }
+}

@@ -7,19 +7,21 @@
 }
 
 /* Department colours are taken from the metal of each cog emblem. */
-.tcl {
+:is(.tcl, [data-thqp-dept]) {
   --dept: #408258; --ink: #1c2a22; --soft: #5a6a60; --card: #fcfcfc; --tray: #e2eee4;
   --go: #27a567; --alarm: #cf3535; --gold: #ffc93d;
+}
+.tcl {
   position: relative; box-sizing: border-box; color: var(--ink); cursor: pointer;
   font: 400 13px/1.25 Roboto, sans-serif; text-align: left; container-type: inline-size;
 }
 .tcl * { box-sizing: border-box; }
-.tcl.d-sell { --dept: #84475a; }
-.tcl.d-cash { --dept: #3b7232; }
-.tcl.d-law { --dept: #435f8c; }
-.tcl.d-boss { --dept: #735d3c; }
+:is(.tcl.d-sell, [data-thqp-dept="sell"]) { --dept: #84475a; }
+:is(.tcl.d-cash, [data-thqp-dept="cash"]) { --dept: #3b7232; }
+:is(.tcl.d-law, [data-thqp-dept="law"]) { --dept: #435f8c; }
+:is(.tcl.d-boss, [data-thqp-dept="boss"]) { --dept: #735d3c; }
 /* Trolley, golf, racing and buildings of any department: graphite, so they don't read as Cashbot. (Not "d-none": ToonHQ's Bootstrap hides that.) */
-.tcl.d-neutral { --dept: #4b555b; }
+:is(.tcl.d-neutral, [data-thqp-dept="neutral"]) { --dept: #4b555b; }
 .tcl h3 {
   margin: 0; font: 400 20px/1.15 "ToonHQ Impress", Roboto, sans-serif; color: var(--dept);
 }
@@ -154,18 +156,18 @@
 
 /* ---- Department Light and Department Dark ----
    --tile is the exact colour of the matching Cog Gallery tile and --edge is that tile's rim. */
-.tcl-tabs.d-sell { --lt: #e1c6ed; --lt-edge: #c3aece; --dk: #695076; --dk-edge: #5c4667; --deep: #54306a; }
-.tcl-tabs.d-cash { --lt: #c7ecc2; --lt-edge: #afcdac; --dk: #56754f; --dk-edge: #496544; --deep: #2b5723; }
-.tcl-tabs.d-law { --lt: #c2d7f4; --lt-edge: #abbbd7; --dk: #505f75; --dk-edge: #445367; --deep: #284675; }
-.tcl-tabs.d-boss { --lt: #e1ccb3; --lt-edge: #c4b39d; --dk: #76654f; --dk-edge: #665947; --deep: #5b4122; }
-.tcl-tabs.d-neutral { --lt: #d5dbde; --lt-edge: #b7bfc3; --dk: #485156; --dk-edge: #3b4347; --deep: #333c41; }
+:is(.tcl-tabs.d-sell, [data-thqp-dept="sell"]) { --lt: #e1c6ed; --lt-edge: #c3aece; --dk: #695076; --dk-edge: #5c4667; --deep: #54306a; }
+:is(.tcl-tabs.d-cash, [data-thqp-dept="cash"]) { --lt: #c7ecc2; --lt-edge: #afcdac; --dk: #56754f; --dk-edge: #496544; --deep: #2b5723; }
+:is(.tcl-tabs.d-law, [data-thqp-dept="law"]) { --lt: #c2d7f4; --lt-edge: #abbbd7; --dk: #505f75; --dk-edge: #445367; --deep: #284675; }
+:is(.tcl-tabs.d-boss, [data-thqp-dept="boss"]) { --lt: #e1ccb3; --lt-edge: #c4b39d; --dk: #76654f; --dk-edge: #665947; --deep: #5b4122; }
+:is(.tcl-tabs.d-neutral, [data-thqp-dept="neutral"]) { --lt: #d5dbde; --lt-edge: #b7bfc3; --dk: #485156; --dk-edge: #3b4347; --deep: #333c41; }
 :is(.th-light, .th-dark) .foe-sell { --foe-dk: #695076; }
 :is(.th-light, .th-dark) .foe-cash { --foe-dk: #56754f; }
 :is(.th-light, .th-dark) .foe-law { --foe-dk: #505f75; }
 :is(.th-light, .th-dark) .foe-boss { --foe-dk: #76654f; }
 
-.tcl-tabs.th-light { --card: var(--lt); --edge: var(--lt-edge); --dept: var(--deep); --tab: var(--dk); --soft: #2c3a33; --chip: rgba(255, 255, 255, .62); --chip-ink: #24322a; --track: rgba(255, 255, 255, .6); --tray: color-mix(in srgb, var(--lt) 84%, #000); }
-.tcl-tabs.th-dark { --card: var(--dk); --edge: var(--dk-edge); --dept: var(--lt); --tab: color-mix(in srgb, var(--dk) 76%, #000); --ink: #fff; --soft: #eef2ef; --chip: rgba(0, 0, 0, .3); --chip-ink: #fff; --track: rgba(0, 0, 0, .36); --tray: color-mix(in srgb, var(--dk) 66%, #000); }
+:is(.tcl-tabs.th-light, [data-thqp-colors="light"]) { --card: var(--lt); --edge: var(--lt-edge); --dept: var(--deep); --tab: var(--dk); --soft: #2c3a33; --chip: rgba(255, 255, 255, .62); --chip-ink: #24322a; --track: rgba(255, 255, 255, .6); --tray: color-mix(in srgb, var(--lt) 84%, #000); }
+:is(.tcl-tabs.th-dark, [data-thqp-colors="dark"]) { --card: var(--dk); --edge: var(--dk-edge); --dept: var(--lt); --tab: color-mix(in srgb, var(--dk) 76%, #000); --ink: #fff; --soft: #eef2ef; --chip: rgba(0, 0, 0, .3); --chip-ink: #fff; --track: rgba(0, 0, 0, .36); --tray: color-mix(in srgb, var(--dk) 66%, #000); }
 .tcl-tabs:is(.th-light, .th-dark) .tcl-body::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--edge); pointer-events: none; }
 .tcl-tabs:is(.th-light, .th-dark) .tcl-tab { background: var(--tab); --under: var(--tab); }
 .tcl-tabs:is(.th-light, .th-dark) .tcl-main .tcl-tags span, .tcl-tabs.th-dark .tcl-tab .tcl-tags span { background: var(--chip); color: var(--chip-ink); }

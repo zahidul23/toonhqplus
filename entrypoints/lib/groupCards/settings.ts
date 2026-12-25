@@ -16,7 +16,7 @@ export const GROUP_CARD_STYLES = [
   {
     id: 'drawer',
     name: 'Drawer',
-    description: 'Compact cards with a drawer that slides out to show who is in the group. Join or leave right from the card.',
+    description: 'Compact cards with a drawer that slides out to show who is in the group. Join or leave right from the card. Also restyles invasions.',
     options: ['colors', 'district', 'tight'],
   },
 ] as const satisfies readonly { id: string; name: string; description: string; options: readonly GroupCardOption[] }[];

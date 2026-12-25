@@ -6,6 +6,7 @@
 import type { GroupCardConfig } from './settings.ts';
 import { describeGroup, type GroupCardData } from './model.ts';
 import type { GroupCardContext, GroupCardModel, GroupCardStyle } from './types.ts';
+import { labelInvasionCards, unlabelInvasionCards } from './invasionCards.ts';
 import baseCss from './base.css?inline';
 
 const HOST = 'thqp-card';
@@ -37,6 +38,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
   function clear() {
     document.querySelectorAll(CARD_SELECTOR).forEach(card => card.remove());
     document.querySelectorAll(`.${READY}`).forEach(item => item.classList.remove(READY));
+    unlabelInvasionCards();
     delete root.dataset.thqpCards;
   }
 
@@ -51,13 +53,15 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
   }
 
   function draw() {
-    if (!running || !style || !config) return;
+    if (!running || !store || !style || !config) return;
     // The cards only know Toontown Rewritten's groups.
     if (Number(store.getters.gameId) !== 1) return clear();
     root.dataset.thqpCards = config.style;
-    const items = [...document.querySelectorAll<HTMLElement>('.groups-list-item')];
-    if (!items.length) return;
     const now = context();
+    labelInvasionCards(store, now);
+    const items = [...document.querySelectorAll<HTMLElement>('.groups-list-item')];
+    // ToonHQ only downloads its Cogs on the pages that need them.
+    if (!items.length || !store.state.core.cogs) return;
     for (const item of items) {
       const group = (item as any).__vue__?.group;
       if (!Array.isArray(group?.members)) continue;
@@ -215,7 +219,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
 
   function findStore(): any {
     const candidate = (document.querySelector('.sl.theme') as any)?.__vue__?.$store;
-    return candidate?.state.groups && candidate.state.invasions && candidate.state.core?.cogs ? candidate : null;
+    return candidate?.state.groups && candidate.state.invasions && candidate.state.core ? candidate : null;
   }
 
   function start() {

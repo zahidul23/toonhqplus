@@ -3,7 +3,8 @@
 import { esc, TOONHQ_ASSETS } from '../html.ts';
 import { departmentName } from '../model.ts';
 import type { GroupCardContext, GroupCardModel, GroupCardStyle, ToonPicture } from '../types.ts';
-import css from './drawer.css?inline';
+import cardCss from './drawer.css?inline';
+import invasionCss from './drawer-invasions.css?inline';
 
 const svg = (box: string, body: string) => `<svg class="tcl-i" viewBox="${box}" aria-hidden="true">${body}</svg>`;
 const ICON = {
@@ -194,7 +195,7 @@ function body(m: GroupCardModel, context: GroupCardContext): string {
 }
 
 export const drawerStyle: GroupCardStyle = {
-  css,
+  css: `${cardCss}\n${invasionCss}`,
   fonts: { 'ToonHQ Impress': 'ImpressBT-latin.woff2' }, // The game's menu font.
   className: (m, { colors }) => ['tcl', 'tcl-tabs', `k-${m.kind}`, `th-${colors} d-${m.dept ?? 'neutral'}`,
     m.full && !m.member && 'is-fullgroup'].filter(Boolean).join(' '),
