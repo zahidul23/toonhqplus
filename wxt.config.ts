@@ -8,10 +8,14 @@ export default defineConfig({
     excludeSources: [
       'logs/**',
       'debug/**',
+      'notes/**',
       'native-toonhq/**',
-      'docs/asset-audit/**',
-      'docs/notification-icon-webp-q85/**',
-      'docs/notification-icon-webp-q95/**',
+      'docs/**',
+      'tests/**',
+      // This config imports dev-adblock.ts, so a rebuild needs it.
+      'tools/!(dev-adblock.ts)',
+      'assets/promo-small-440x280.png',
+      'assets/react.svg',
     ],
   },
   manifest: {
