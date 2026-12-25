@@ -3,7 +3,7 @@
 // the page's own world, where ToonHQ's store can be read. ToonHQ's own cards
 // stay in the page, hidden, so clicks can be passed on to them and the rest of
 // ToonHQ+ keeps working.
-import type { GroupCardConfig } from './settings.ts';
+import { GROUP_CARDS_WAITING, GROUP_CARDS_WAITING_CSS, GROUP_CARDS_WAITING_MS, type GroupCardConfig } from './settings.ts';
 import { describeGroup, type GroupCardData } from './model.ts';
 import type { GroupCardContext, GroupCardModel, GroupCardStyle } from './types.ts';
 import { closesTooltip, hideTooltipSoon, placeSideTooltip, TOOLTIP_CLOSING_EVENTS } from '../sideTooltip.ts';
@@ -29,6 +29,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
   let running: AbortController | null = null;
   let queued = false;
   let joined = { id: 0, at: 0 };
+  let waitingSince = 0;
 
   function context(): GroupCardContext {
     const colors = config!.colors === 'auto' ? (root.dataset.toonhqPlusDisplayMode === 'dark' ? 'dark' : 'light') : config!.colors;
@@ -43,6 +44,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     document.querySelectorAll(`.${READY}`).forEach(item => item.classList.remove(READY));
     unlabelInvasionCards();
     delete root.dataset.thqpCards;
+    root.removeAttribute(GROUP_CARDS_WAITING);
   }
 
   function describe(group: any, native: Element | null): GroupCardModel {
@@ -65,7 +67,15 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     labelInvasionCards(store, now);
     const items = [...document.querySelectorAll<HTMLElement>('.groups-list-item')];
     // ToonHQ only downloads its Cogs on the pages that need them.
-    if (!items.length || !store.state.core.cogs) return;
+    if (!items.length) return;
+    if (!store.state.core.cogs) {
+      if (!waitingSince) {
+        waitingSince = Date.now();
+        setTimeout(queue, GROUP_CARDS_WAITING_MS);
+      }
+      root.toggleAttribute(GROUP_CARDS_WAITING, Date.now() - waitingSince < GROUP_CARDS_WAITING_MS);
+      return;
+    }
     for (const item of items) {
       const group = (item as any).__vue__?.group;
       if (!Array.isArray(group?.members)) continue;
@@ -90,6 +100,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
         console.warn('[ToonHQ+] Could not draw a group card:', error);
       }
     }
+    root.removeAttribute(GROUP_CARDS_WAITING);
     glide(items);
     refreshTip();
   }
@@ -287,6 +298,8 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     const attach = () => {
       store = findStore();
       if (!store) return false;
+      // After ToonHQ's own CSS, which wasn't there yet if we started with the page.
+      if (styleElement) document.head.append(styleElement);
       signal.addEventListener('abort', store.subscribe(queue));
       const pageObserver = new MutationObserver(records => {
         // Drawing cards changes the page too; don't answer our own changes.
@@ -320,9 +333,10 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
       return true;
     };
     if (attach()) return;
-    let tries = 0;
-    const timer = setInterval(() => { if (attach() || ++tries > 60) clearInterval(timer); }, 500);
-    signal.addEventListener('abort', () => clearInterval(timer));
+    // ToonHQ is still starting. Changes to the page are seen before they're shown, so the first cards are already ours.
+    const startObserver = new MutationObserver(() => { if (attach()) startObserver.disconnect(); });
+    startObserver.observe(document, { childList: true, subtree: true });
+    signal.addEventListener('abort', () => startObserver.disconnect());
   }
 
   function stop() {
@@ -350,7 +364,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
       styleElement = document.createElement('style');
       const fonts = Object.entries(style.fonts ?? {}).map(([family, file]) =>
         `@font-face { font-family: "${family}"; src: url("${next.assets}fonts/${file}") format("woff2"); font-display: swap; }`);
-      styleElement.textContent = [...fonts, baseCss, style.css].join('\n');
+      styleElement.textContent = [...fonts, GROUP_CARDS_WAITING_CSS, baseCss, style.css].join('\n');
       (document.head || root).appendChild(styleElement);
       start();
     },

@@ -3,9 +3,10 @@
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import {
-  GROUP_CARDS_CONFIG_EVENT, GROUP_CARDS_PROGRESS_EVENT, GROUP_CARDS_SETTING, GROUP_CARDS_TOONS_EVENT,
-  normalizeGroupCardSettings, type GroupCardConfig,
+  GROUP_CARDS_CONFIG_EVENT, GROUP_CARDS_PROGRESS_EVENT, GROUP_CARDS_TOONS_EVENT, GROUP_CARD_SETTING_KEYS,
+  groupCardConfig, type GroupCardConfig,
 } from '../lib/groupCards/settings';
+import { rememberForNextPage } from '../lib/groupCards/early';
 import { getSettings } from './db';
 import type { ToonTrackerData } from './tracker';
 
@@ -48,6 +49,7 @@ export function startGroupCards(ctx: ContentScriptContext) {
     send(GROUP_CARDS_CONFIG_EVENT, config);
   };
 
+  /** Usually already on the page (see lib/groupCards/early.ts); loading it again changes nothing. */
   function loadScript() {
     script = 'loading';
     const element = document.createElement('script');
@@ -69,14 +71,10 @@ export function startGroupCards(ctx: ContentScriptContext) {
   }
 
   async function loadSettings() {
-    const values = await getSettings([GROUP_CARDS_SETTING, 'boss-info-enabled', 'district-indicators-enabled']);
+    const values = await getSettings([...GROUP_CARD_SETTING_KEYS]);
     if (ctx.isInvalid) return;
-    config = {
-      ...normalizeGroupCardSettings(values[GROUP_CARDS_SETTING]),
-      assets: (browser.runtime as any).getURL('/'),
-      tiers: values['boss-info-enabled'] !== false,
-      indicators: values['district-indicators-enabled'] !== false,
-    };
+    rememberForNextPage(values);
+    config = groupCardConfig(values, (browser.runtime as any).getURL('/'));
     if (script === 'ready') send(GROUP_CARDS_CONFIG_EVENT, config);
     else if (script === 'none' && config.style !== 'toonhq') loadScript();
   }

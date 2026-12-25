@@ -81,3 +81,23 @@ export function normalizeGroupCardSettings(value: unknown): GroupCardSettings {
     tight: typeof saved.tight === 'number' && Number.isFinite(saved.tight) ? Math.max(0, Math.min(100, saved.tight)) : tight,
   };
 }
+
+/** The saved settings that the cards depend on. */
+export const GROUP_CARD_SETTING_KEYS = [GROUP_CARDS_SETTING, 'boss-info-enabled', 'district-indicators-enabled'] as const;
+export function groupCardConfig(values: Record<string, unknown>, assets: string): GroupCardConfig {
+  return {
+    ...normalizeGroupCardSettings(values[GROUP_CARDS_SETTING]),
+    assets,
+    tiers: values['boss-info-enabled'] !== false,
+    indicators: values['district-indicators-enabled'] !== false,
+  };
+}
+
+/**
+ * While the page has this attribute, ToonHQ's cards keep their space but stay
+ * unseen, so they don't flash up before ours are drawn.
+ */
+export const GROUP_CARDS_WAITING = 'data-thqp-cards-waiting';
+export const GROUP_CARDS_WAITING_CSS = `html[${GROUP_CARDS_WAITING}] :is(.groups-list-item:not(.thqp-card-ready) > .info-card, .info-card--invasions:not([data-thqp-dept])) { visibility: hidden !important; }`;
+/** Never hide them for longer than this, in case something went wrong. */
+export const GROUP_CARDS_WAITING_MS = 4000;

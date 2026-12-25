@@ -1,9 +1,12 @@
+import { startGroupCardsEarly } from './lib/groupCards/early';
 import { readStartupSetting } from './lib/startupSettings';
 
 export default defineContentScript({
   matches: ['*://*.toonhq.org/*', '*://toonhq.org/*'],
   runAt: 'document_start',
   async main(ctx) {
+    startGroupCardsEarly(ctx);
+
     // Read navbar-config from IndexedDB (can't import db.ts at document_start)
     let hasConfig = false;
     try {
