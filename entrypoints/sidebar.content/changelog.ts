@@ -6,6 +6,14 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.3.8',
+    date: 'Dec 25, 2026',
+    changes: [
+      'Boiler Calculator: Redesign the health bar and phases to match the game\'s boss panel',
+      'Facilities Calculator: Fix lured Attentive Supervisors not using their special move',
+    ]
+  },
+  {
     version: '1.3.7',
     date: 'Dec 19, 2026',
     changes: [
