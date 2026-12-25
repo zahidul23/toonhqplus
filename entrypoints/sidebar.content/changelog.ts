@@ -6,6 +6,15 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.4.0',
+    date: 'Dec 25, 2026',
+    changes: [
+      'Add a new Drawer style for group and invasion cards, with settings to customize it',
+      'Hover a group card to see your promotion progress and runs needed',
+      'Show average rewards with a graph of possible amounts',
+    ]
+  },
+  {
     version: '1.3.8',
     date: 'Dec 25, 2026',
     changes: [
