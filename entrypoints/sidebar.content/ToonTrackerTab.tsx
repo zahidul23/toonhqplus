@@ -286,6 +286,7 @@ function FitName({ name, sizes, className = '' }: { name: string; sizes: number[
 }
 const SELECTOR_NAME_SIZES = [16, 15, 14, 13, 12];
 const LIST_NAME_SIZES = [13, 12, 11.5];
+const CONDENSED_SUIT_NAME_SIZES = [12, 11.5, 11, 10.5];
 
 const ToonHeader = React.memo(({
   isExpanded,
@@ -1211,14 +1212,14 @@ const RewardTimelineChart = React.memo(({ history, timeframe }: { history: Rewar
   );
 });
 
-const DEPT_COLORS: Record<string, { bg: string, border: string, text: string, accent: string, solid: string, bar: string }> = {
-  sell: { bg: '#4c0d6b', border: '#9d4edd', text: '#f3e8ff', accent: '#d8b4fe', solid: '#7d2ba6', bar: '#a546d8' },
-  cash: { bg: '#14532d', border: '#22c55e', text: '#f0fdf4', accent: '#86efac', solid: '#1f7a34', bar: '#269648' },
-  law: { bg: '#1e3a8a', border: '#60a5fa', text: '#eff6ff', accent: '#93c5fd', solid: '#2e5db1', bar: '#3f7ae0' },
-  boss: { bg: '#4a3728', border: '#8c5d3d', text: '#fafaf9', accent: '#e8c4a6', solid: '#735239', bar: '#a9744c' }
+const DEPT_COLORS: Record<string, { accent: string, solid: string, bar: string }> = {
+  sell: { accent: '#d8b4fe', solid: '#7d2ba6', bar: '#a546d8' },
+  cash: { accent: '#86efac', solid: '#1f7a34', bar: '#269648' },
+  law: { accent: '#93c5fd', solid: '#2e5db1', bar: '#3f7ae0' },
+  boss: { accent: '#e8c4a6', solid: '#735239', bar: '#a9744c' }
 };
 
-const DEFAULT_COLORS = { bg: '#1f2937', border: '#374151', text: '#f9fafb', accent: '#9ca3af', solid: '#4b5563', bar: '#8b95a5' };
+const DEFAULT_COLORS = { accent: '#9ca3af', solid: '#4b5563', bar: '#8b95a5' };
 
 const STAT_LABELS: Record<string, { short: string, long: string }> = {
   boss: { short: 'Options', long: 'Stock Options' },
@@ -1309,30 +1310,22 @@ const ToonSuitsView = React.memo(({
         const progress = suit.promotion ? (suit.promotion.current / suit.promotion.target) * 100 : 0;
         const cogName = (suit.suit?.name || 'No Disguise').replace(/\u0003/g, '') + (suit.version === 2 ? ' v2.0' : '');
 
+        const status = isMaxed ? 'Maxed' : isReady ? 'Ready for promotion' : `${remaining.toLocaleString()} ${statName} to go`;
+        const body = `color-mix(in srgb, ${colors.solid} 32%, #06120f)`;
+        const barStyle = { width: `${isMaxed ? 100 : Math.min(100, progress)}%`, backgroundColor: colors.bar };
+
         if (condensed) {
           return (
-            <div key={id} className="relative rounded flex flex-col p-2 gap-1.5 shadow-md border" style={{ backgroundColor: colors.bg, borderColor: `${colors.border}60` }}>
-              <div className="flex justify-between items-center gap-1">
-                <span className="text-[12px] font-bold text-white/90 truncate drop-shadow-sm">{cogName}</span>
-                <span className="text-[10px] font-black shrink-0 px-1 py-0.5 rounded bg-black/20" style={{ color: colors.accent }}>Lv. {suit.level}</span>
+            <div key={id} className="overflow-hidden rounded-lg text-xs text-white" style={{ backgroundColor: body }}>
+              <div className="flex h-6 items-center gap-1.5 px-2 font-bold" style={{ backgroundColor: colors.solid }}>
+                <FitName name={cogName} sizes={CONDENSED_SUIT_NAME_SIZES} className="min-w-0 flex-1 font-extrabold" />
+                <span className="shrink-0">Lv. {suit.level}</span>
               </div>
-              <div className="h-4 w-full rounded border overflow-hidden relative" style={{ backgroundColor: 'rgba(0,0,0,0.3)', borderColor: `${colors.border}40` }}>
-                {isMaxed ? (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                    <span className="text-[10px] font-black uppercase tracking-[0.2em]" style={{ color: colors.accent }}>Maxed</span>
-                  </div>
-                ) : isReady ? (
-                  <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: colors.border }}>
-                    <span className="text-[10px] font-black uppercase tracking-[0.2em] text-white">Promo</span>
-                  </div>
-                ) : (
-                  <>
-                    <div className="h-full transition-all duration-700" style={{ width: `${Math.min(100, progress)}%`, backgroundColor: `${colors.accent}90` }} />
-                    <div className="absolute inset-0 flex items-center justify-center drop-shadow-md">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-white/90">{remaining.toLocaleString()} {statName}</span>
-                    </div>
-                  </>
-                )}
+              <div className="px-2 pt-1 pb-2">
+                <b className="block truncate tabular-nums" style={{ color: colors.accent }}>{status}</b>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-black/40">
+                  <div className="h-full rounded-full transition-all duration-700" style={barStyle} />
+                </div>
               </div>
             </div>
           );
@@ -1340,7 +1333,7 @@ const ToonSuitsView = React.memo(({
 
         const showRuns = isExpanded || expandedSuitId === id;
         return (
-          <section key={id} className="flex flex-col overflow-hidden rounded-xl text-[13px] text-white" style={{ backgroundColor: `color-mix(in srgb, ${colors.solid} 32%, #06120f)` }}>
+          <section key={id} className="flex flex-col overflow-hidden rounded-xl text-[13px] text-white" style={{ backgroundColor: body }}>
             <header className="flex items-center gap-2 px-3 py-1.5" style={{ backgroundColor: colors.solid }}>
               <img src={getExtensionImageUrl(`images/suits/${suit.department}.png`)} alt={suit.department} title={suit.department} className="h-6 w-6" />
               <h5 className={`truncate font-extrabold ${isExpanded ? 'text-[15px]' : 'text-sm'}`}>{cogName}</h5>
@@ -1348,11 +1341,11 @@ const ToonSuitsView = React.memo(({
             </header>
             <div className="flex flex-1 flex-col gap-2 px-3 py-2.5">
               <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                <b style={{ color: colors.accent }}>{isMaxed ? 'Maxed' : isReady ? 'Ready for promotion' : `${remaining.toLocaleString()} ${statName} to go`}</b>
+                <b style={{ color: colors.accent }}>{status}</b>
                 {!isMaxed && suit.promotion && <span className="text-white/75">{suit.promotion.current.toLocaleString()} / {suit.promotion.target.toLocaleString()}</span>}
               </div>
               <div className="h-2.5 shrink-0 overflow-hidden rounded-full bg-black/40">
-                <div className="h-full rounded-full transition-all duration-700" style={{ width: `${isMaxed ? 100 : Math.min(100, progress)}%`, backgroundColor: colors.bar }} />
+                <div className="h-full rounded-full transition-all duration-700" style={barStyle} />
               </div>
               {!isMaxed && remaining > 0 && (
                 <>
@@ -2373,6 +2366,26 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
 
   const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} font-extrabold text-white`;
 
+  // In the book it tops the Rewards column, so the Cog Suits can use the full height.
+  const headerInColumn = isExpanded && trackerEnabled === true && !!toonTrackerData;
+  const header = (
+    <ToonHeader
+      isExpanded={isExpanded}
+      toonTrackerData={toonTrackerData}
+      activeInstances={activeInstances}
+      savedToons={savedToons}
+      customOrder={pickerToonOrder}
+      selectedToonId={selectedToonId}
+      isDropdownOpen={isDropdownOpen}
+      dropdownRef={dropdownRef}
+      toggleDropdown={toggleDropdown}
+      selectToon={selectToon}
+      removeSavedToon={removeSavedToon}
+      startSync={startSync}
+      trackerEnabled={trackerEnabled}
+    />
+  );
+
   return (
     <section key="main-tracker" className={`relative flex-1 flex flex-col overflow-hidden ${isExpanded ? 'h-full' : '-mr-3'}`}>
       {showNotificationFallback && (
@@ -2390,25 +2403,12 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
           {notificationFallbackError && <p role="alert" className="mt-2 text-xs text-red-300">{notificationFallbackError}</p>}
         </div>
       )}
-      <ToonHeader
-        isExpanded={isExpanded}
-        toonTrackerData={toonTrackerData}
-        activeInstances={activeInstances}
-        savedToons={savedToons}
-        customOrder={pickerToonOrder}
-        selectedToonId={selectedToonId}
-        isDropdownOpen={isDropdownOpen}
-        dropdownRef={dropdownRef}
-        toggleDropdown={toggleDropdown}
-        selectToon={selectToon}
-        removeSavedToon={removeSavedToon}
-        startSync={startSync}
-        trackerEnabled={trackerEnabled}
-      />
+      {!headerInColumn && header}
       <div className={`flex-1 overflow-y-auto custom-scrollbar ${isExpanded ? 'pt-2' : 'overflow-x-hidden py-2 *:w-[294px]'}`}>
         {trackerEnabled === true && toonTrackerData ? (
           <div className={`animate-in fade-in slide-in-from-bottom-2 duration-300 ${isExpanded ? 'grid min-h-full grid-cols-[17rem_1fr] gap-2.5' : 'flex flex-col gap-3'}`}>
-            <div className="flex flex-col gap-4">
+            <div className={`flex flex-col ${isExpanded ? 'gap-2.5' : 'gap-4'}`}>
+              {headerInColumn && header}
               <div
                 className={isExpanded ? 'flex h-full flex-col gap-1.5' : 'space-y-1.5'}
               >
