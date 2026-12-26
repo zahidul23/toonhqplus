@@ -536,10 +536,10 @@ const SOSTableView = React.memo(({ sos, sortBy }: { sos: Record<string, number>;
 
 /** Suit name, its card, and behind the summons held. */
 const SUMMON_SUITS = [
-  ['Bossbot', 'bg-[#42301f]', 'bg-[#a9744c]'],
-  ['Lawbot', 'bg-[#1a3566]', 'bg-[#3f7ae0]'],
-  ['Cashbot', 'bg-[#12481f]', 'bg-[#269648]'],
-  ['Sellbot', 'bg-[#471c60]', 'bg-[#a546d8]'],
+  ['Bossbot', 'bg-[#80593a]', 'bg-[#bd8357]'],
+  ['Lawbot', 'bg-[#2b5cb0]', 'bg-[#4a88f0]'],
+  ['Cashbot', 'bg-[#237a3c]', 'bg-[#2fa653]'],
+  ['Sellbot', 'bg-[#7c37a6]', 'bg-[#b257e6]'],
 ];
 /** Key in the game's data, label, and icon. */
 const SUMMON_TYPES = [
@@ -563,9 +563,9 @@ const SummonsTableView = React.memo(({ summons }: { summons: any }) => {
           const any = SUMMON_TYPES.some(([type]) => summon?.[type]);
           return (
             <div key={name} className={`${rewardCardClass} ${any ? `${color} text-white` : emptyRewardCardClass}`}>
-              <div className="flex flex-1 items-center justify-center font-bold">{name}</div>
+              <div className="-mx-1 -mt-1.5 flex flex-1 items-center justify-center rounded-t-lg bg-black/25 px-1 py-1 font-bold min-[1500px]:-mt-2">{name}</div>
               <img src={`https://toonhq.org/static/assets/cogs/${image}`} alt="" className={`${summonPortraitClass} mx-auto my-1 min-[1500px]:my-1.5 ${any ? '' : 'opacity-50 grayscale'}`} />
-              <div className="grid grid-cols-3 gap-1">
+              <div className="-mx-1 -mb-1.5 grid grid-cols-3 gap-1 rounded-b-lg bg-black/25 p-1 min-[1500px]:-mb-2">
                 {SUMMON_TYPES.map(([type, label, path]) => (
                   <div key={type} role="img" title={label} aria-label={`${label}: ${summon?.[type] ? 'yes' : 'no'}`} className={`flex justify-center rounded-md py-1 ${summon?.[type] ? `${heldColor} text-white` : 'bg-black/30 text-white/25'}`}>
                     <SummonIcon path={path} className="h-4 w-4 min-[1500px]:h-5 min-[1500px]:w-5" />
