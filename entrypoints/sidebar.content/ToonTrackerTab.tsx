@@ -2168,6 +2168,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
   const panelBodyClass = isExpanded ? 'p-2.5' : 'p-1.5';
 
   if (subView === 'rewards_detail' && toonTrackerData && trackerEnabled === true) {
+    const openCategory = REWARD_CATEGORIES_CONFIG.find(category => category.id === activeCategory);
     const rewards = toonTrackerData.data.rewards || { pinkslips: 0, remotes: {}, sos: {}, summons: {}, unites: {} };
     const totals = {
       sos: Object.values(rewards.sos || {}).reduce((a: number, b) => a + (b as number), 0),
@@ -2238,8 +2239,8 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
           <div className="flex-1 flex flex-col min-w-0 bg-slate-950/40 rounded-2xl border border-white/5 overflow-hidden shadow-2xl">
             <div className="reward-page-header px-4 py-3 border-b border-white/10 flex justify-between items-center bg-white/[0.02]">
               <div className="flex items-center gap-3">
-                <h3 className="reward-heading">{activeCategory === 'analytics' ? 'Rewards Stats' : REWARD_CATEGORIES_CONFIG.find(c => c.id === activeCategory)?.label}</h3>
-                {activeCategory !== 'analytics' && <div className="reward-heading-count">{totals[activeCategory as keyof typeof totals]}</div>}
+                <h3 className="reward-heading">{activeCategory === 'analytics' ? 'Rewards Stats' : openCategory?.label}</h3>
+                {openCategory && <div className="reward-heading-count" style={{ backgroundColor: openCategory.openColor }}>{totals[openCategory.id]}</div>}
               </div>
               <div className="flex items-center gap-2">
                 {activeCategory === 'summons' && (
