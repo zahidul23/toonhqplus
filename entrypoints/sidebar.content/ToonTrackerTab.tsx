@@ -255,6 +255,38 @@ interface ToonHeaderProps {
   trackerEnabled: boolean | undefined;
 }
 
+/** Shrinks a name to fit one line, or two smaller lines if it would get too small. */
+function FitName({ name, sizes, className = '' }: { name: string; sizes: number[]; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  React.useLayoutEffect(() => {
+    const el = ref.current!;
+    let width = -1;
+    const fit = () => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      el.style.whiteSpace = 'nowrap';
+      const fits = sizes.some(size => {
+        el.style.fontSize = `${size}px`;
+        return el.scrollWidth <= el.clientWidth;
+      });
+      if (fits) return;
+      el.style.whiteSpace = 'normal';
+      // Letters can reach a little past their line, so only a whole hidden line counts.
+      for (let size = sizes[sizes.length - 1]; size >= 10; size -= 0.5) {
+        el.style.fontSize = `${size}px`;
+        if (el.scrollHeight < el.clientHeight + size / 2) break;
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [name, sizes]);
+  return <span ref={ref} title={name} className={`line-clamp-2 leading-[1.1] wrap-break-word ${className}`}>{name}</span>;
+}
+const SELECTOR_NAME_SIZES = [16, 15, 14, 13, 12];
+const LIST_NAME_SIZES = [13, 12, 11.5];
+
 const ToonHeader = React.memo(({
   isExpanded,
   toonTrackerData,
@@ -286,8 +318,12 @@ const ToonHeader = React.memo(({
   const orderedOfflineToons = canonicallyOrderedToons
     .filter(toon => !activeToonIds.includes(String(toon.id)));
 
+  const toon = toonTrackerData?.data.toon;
+  const laff = toonTrackerData?.data.laff;
+  const isActive = !!toon && activeToonIds.includes(String(toon.id));
+
   return (
-  <div className={`z-[300] py-2 flex items-center gap-3 relative border-b border-white/5 ${isExpanded ? 'px-1' : 'px-3'}`}>
+  <div ref={dropdownRef} className={`relative z-[300] mb-1 flex shrink-0 items-center gap-3 ${isExpanded ? 'w-[17rem]' : ''}`}>
     {trackerEnabled !== true ? (
       <div className="flex-1 flex items-center min-w-0 gap-3">
         <div className="w-10 h-10 rounded-full border border-white/10 bg-black/20 overflow-hidden shrink-0 relative flex items-center justify-center">
@@ -301,41 +337,41 @@ const ToonHeader = React.memo(({
       </div>
     ) : (
       <>
-        <div className="flex-1 flex items-center min-w-0 gap-3 cursor-pointer group/header" ref={dropdownRef} onMouseDown={toggleDropdown}>
-          <div className="w-10 h-10 rounded-full border border-white/10 bg-emerald-500/5 overflow-hidden shrink-0 relative flex items-center justify-center">
-            {toonTrackerData ? (
-              <img src={`https://rendition.toontownrewritten.com/render/${toonTrackerData.data.toon.style}/portrait/256x256.webp`} alt={toonTrackerData.data.toon.name} className="w-full h-full object-contain scale-[1.25]" />
+        <button
+          type="button"
+          title="Switch Toon"
+          aria-haspopup="true"
+          aria-expanded={isDropdownOpen}
+          onMouseDown={toggleDropdown}
+          onClick={(e) => { if (e.detail === 0) toggleDropdown(e); /* from the keyboard */ }}
+          className={`flex w-full min-w-0 cursor-pointer h-14 items-center gap-2.5 rounded-xl border px-1.5 text-left text-white transition-colors hover:border-[#34d399] hover:bg-[#145837] ${isDropdownOpen ? 'border-[#34d399] bg-[#145837]' : 'border-[#2b7a55] bg-[#08211d]'}`}
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0c3622]">
+            {toon ? (
+              <img src={`https://rendition.toontownrewritten.com/render/${toon.style}/portrait/256x256.webp`} alt="" className="h-full w-full scale-[1.25] object-contain" />
             ) : (
-              <div className="w-full h-full flex items-center justify-center opacity-20">
-                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
-              </div>
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-50"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
             )}
-            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover/header:opacity-100 transition-opacity flex items-center justify-center">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
-            </div>
-          </div>
-          <div className="flex-1 min-w-0 relative">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <h3 className={`${isExpanded ? 'text-xl' : 'text-lg'} font-bold text-white truncate`}>{toonTrackerData ? toonTrackerData.data.toon.name : 'Toon Tracker'}</h3>
-              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`text-white/20 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`}><polyline points="6 9 12 15 18 9" /></svg>
-            </div>
-            <div className={`flex items-center gap-1.5 text-[9.5px] leading-none font-black uppercase tracking-widest truncate ${toonTrackerData && activeInstances.some(inst => String(inst.toonId) === String(toonTrackerData.data.toon.id)) ? 'text-emerald-400/80' : 'text-white/40'}`}>
-              <span className="leading-none">
-                {toonTrackerData ? (activeInstances.some(inst => String(inst.toonId) === String(toonTrackerData.data.toon.id)) ? 'Active' : 'Offline') : 'Select Toon'}
+          </span>
+          <span className="min-w-0 flex-1">
+            <FitName name={toon ? toon.name : 'Select a Toon'} sizes={SELECTOR_NAME_SIZES} className="font-extrabold" />
+            {toon && laff && (
+              <span className={`mt-0.5 block text-xs leading-none font-bold ${isActive ? 'text-emerald-400' : 'text-white/60'}`}>
+                {isActive ? 'Active' : 'Offline'} <span className={`ml-1 tabular-nums ${isActive ? getLaffColorClass(laff.current, laff.max) : ''}`}>{laff.current}/{laff.max} Laff</span>
               </span>
-              {toonTrackerData && (
-                <span className={`leading-none tabular-nums ${activeInstances.some(inst => String(inst.toonId) === String(toonTrackerData.data.toon.id)) ? getLaffColorClass(toonTrackerData.data.laff.current, toonTrackerData.data.laff.max) : 'text-white/40'}`}>({toonTrackerData.data.laff.current}/{toonTrackerData.data.laff.max})</span>
-              )}
-            </div>
-          </div>
-        </div>
+            )}
+          </span>
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#1d6b47]">
+            <span className={`transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`}><Chevron open size={18} /></span>
+          </span>
+        </button>
 
         {isDropdownOpen && (
-          <div className="absolute top-full left-0 right-0 mt-1 mx-2 bg-[#1a1a1a] border border-white/10 rounded-xl shadow-2xl z-[150] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="absolute top-full left-0 right-0 mt-1 bg-[#08211d] border border-[#2b7a55] rounded-xl shadow-2xl z-[150] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="max-h-[300px] overflow-y-auto custom-scrollbar p-1">
               {activeInstances.length > 0 ? (
                 <div className="mb-2">
-                  <div className="px-3 py-1.5 text-[8px] font-black uppercase tracking-[0.2em] text-white/30 border-b border-white/5 mb-1 bg-black/20">
+                  <div className="px-2 pt-1.5 text-xs font-bold text-white/70">
                     Active Games
                   </div>
                   {orderedActiveInstances.map((inst) => {
@@ -344,18 +380,18 @@ const ToonHeader = React.memo(({
                       <div
                         key={inst.port}
                         onMouseDown={(e) => { e.stopPropagation(); if (inst.authorized) selectToon(inst.toonId); }}
-                        className={`flex items-center justify-between gap-3 p-2 mx-1 mt-1 rounded-lg ${inst.authorized ? 'hover:bg-white/5 cursor-pointer' : 'opacity-80'} transition-all group/item ${selectedToonId === inst.toonId ? 'bg-emerald-500/10 border border-emerald-500/10' : 'border border-transparent'}`}
+                        className={`flex h-10 items-center justify-between gap-3 px-2 mx-1 mt-1 rounded-lg ${selectedToonId === inst.toonId ? 'bg-[#1d6b47]' : inst.authorized ? 'hover:bg-[#145837]' : ''} ${inst.authorized ? 'cursor-pointer' : ''} transition-colors group/item`}
                       >
                         <div className="flex items-center gap-2 flex-1 min-w-0">
                           {inst.authorized && inst.toonName && inst.toonName !== 'Unknown Toon' ? (
                             <>
-                              <div className="flex items-center justify-center px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[9px] font-black shrink-0 tracking-wider">GAME {gameNum}</div>
-                              <span className={`text-[11.5px] font-bold truncate ${selectedToonId === inst.toonId ? 'text-emerald-300' : 'text-white/90'}`}>{inst.toonName}</span>
+                              <div className="shrink-0 rounded bg-emerald-400 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-950">Game {gameNum}</div>
+                              <FitName name={inst.toonName} sizes={LIST_NAME_SIZES} className="min-w-0 flex-1 font-bold text-white" />
                             </>
                           ) : (
                             <div className="flex items-center gap-2">
-                              <div className="flex items-center justify-center px-1.5 py-0.5 rounded bg-white/10 text-white/50 text-[9px] font-black shrink-0 tracking-wider">GAME {gameNum}</div>
-                              <span className="text-[11px] font-bold truncate text-white/40 italic">Waiting...</span>
+                              <div className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-extrabold text-white/70">Game {gameNum}</div>
+                              <span className="truncate text-[13px] font-bold text-white/60">Waiting...</span>
                             </div>
                           )}
                         </div>
@@ -368,34 +404,28 @@ const ToonHeader = React.memo(({
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0118.8-4.3M22 12.5a10 10 0 01-18.8 4.3" /></svg>
                           </button>
-                        ) : (
-                          selectedToonId === inst.toonId && (
-                            <div className="w-5 h-5 flex items-center justify-center opacity-100 shrink-0">
-                              <span className="flex w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse"></span>
-                            </div>
-                          )
-                        )}
+                        ) : null}
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <div className="py-4 text-center text-[10px] uppercase font-bold tracking-widest text-[#94a3b8]/60 leading-relaxed px-4">
+                <div className="px-4 py-4 text-center text-xs font-semibold text-white/75">
                   No running games found.<br />Make sure Companion App Support is enabled in your game settings.
                 </div>
               )}
 
               {orderedOfflineToons.length > 0 && (
                 <div>
-                  <div className="px-3 py-1.5 text-[8px] font-black uppercase tracking-[0.2em] text-white/30 border-b border-white/5 mb-1 bg-black/20">
+                  <div className="px-2 pt-1.5 text-xs font-bold text-white/70">
                     Saved Toons
                   </div>
                   {orderedOfflineToons.map(t => (
-                    <div key={t.id} onMouseDown={(e) => { e.stopPropagation(); selectToon(t.id); }} className={`flex items-center gap-3 p-2 mx-1 mt-1 rounded-lg hover:bg-white/5 cursor-pointer transition-colors group/item ${selectedToonId === t.id ? 'bg-emerald-500/10 border border-emerald-500/10' : 'border border-transparent'}`}>
+                    <div key={t.id} onMouseDown={(e) => { e.stopPropagation(); selectToon(t.id); }} className={`flex items-center gap-3 p-2 mx-1 mt-1 rounded-lg cursor-pointer transition-colors group/item ${selectedToonId === t.id ? 'bg-[#1d6b47]' : 'hover:bg-[#145837]'}`}>
                       <div className="w-8 h-8 rounded-full border border-white/5 bg-black/40 overflow-hidden shrink-0 flex items-center justify-center">
                         <img src={`https://rendition.toontownrewritten.com/render/${t.style}/portrait/256x256.webp`} alt={t.name} className="w-full h-full object-contain scale-[1.3] grayscale opacity-50" />
                       </div>
-                      <span className={`flex-1 text-[11.5px] font-bold truncate ${selectedToonId === t.id ? 'text-emerald-400' : 'text-white/60'}`}>{t.name}</span>
+                      <FitName name={t.name} sizes={LIST_NAME_SIZES} className={`min-w-0 flex-1 font-bold ${selectedToonId === t.id ? 'text-white' : 'text-white/75'}`} />
                       <button aria-label={`Delete ${t.name}`} title="Delete saved toon" onMouseDown={(e) => { e.stopPropagation(); removeSavedToon(e as any, t.id, t.name); }} className="cursor-pointer p-1.5 opacity-0 group-hover/item:opacity-100 hover:text-red-400 transition-all text-white/30 hover:bg-red-500/10 rounded pointer-events-auto">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
                       </button>
@@ -1556,7 +1586,7 @@ const ToonsListView = React.memo(({ savedToons, activeInstances, selectToon, rem
               </button>}
               <div className="flex items-center gap-2 w-full pr-8">
                 <span className={`flex rounded-full shrink-0 ${isActive ? 'w-2.5 h-2.5 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse' : 'w-2 h-2 bg-white/10'}`} title={isActive ? 'Active' : 'Offline'}></span>
-                <span className={`text-[13px] font-bold truncate transition-colors ${isActive ? 'text-emerald-400' : 'text-white/80 group-hover:text-white'}`}>{toon.name} <span className={isActive ? getLaffColorClass(currentLaff, maxLaff) : 'text-white/40'}>({currentLaff}/{maxLaff})</span></span>
+                <span className={`min-w-0 text-[13px] leading-tight font-bold wrap-break-word transition-colors ${isActive ? 'text-emerald-400' : 'text-white/80 group-hover:text-white'}`}>{toon.name} <span className={`whitespace-nowrap ${isActive ? getLaffColorClass(currentLaff, maxLaff) : 'text-white/40'}`}>({currentLaff}/{maxLaff})</span></span>
               </div>
               <div className="flex items-center gap-3 w-full">
                 <div className={`w-14 h-14 rounded-full border bg-black/20 overflow-hidden shrink-0 flex items-center justify-center transition-colors ${isActive ? 'border-emerald-500/30' : 'border-white/10 group-hover:border-white/30'}`}>
