@@ -2779,7 +2779,9 @@ function CogCalculatorContent() {
               setActiveRound(0);
               setActiveGagSlot(0);
             }}
-            className="text-[9px] font-black uppercase text-red-400 hover:text-red-300 transition-colors"
+            type="button"
+            className="boiler-metal-btn boiler-metal-btn--danger px-2.5! pt-[3px]! pb-[5px]! text-xs!"
+            title="Clear all rounds"
           >
             Clear
           </button>
