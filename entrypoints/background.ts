@@ -72,6 +72,7 @@ export default defineBackground(() => {
   const KEEP_ALIVE_ALARM = 'toontracker-keepalive';
   const TRACKING_POLL_MS = 5000;
   const AUTO_DISCOVER_MS = 60000;
+  const CONNECT_TIMEOUT_MS = 4000;
   let updateActivationRequest: Promise<void> | null = null;
 
   async function activateUpdateForOpenToonHqTabs() {
@@ -428,7 +429,13 @@ export default defineBackground(() => {
     }
     let finishConnection!: () => void;
     pendingConnections.set(port, new Promise<void>(resolve => { finishConnection = resolve; }));
+    // Firefox connects to one game at a time, so one that never answers would hold up the rest.
+    // Each gets extra time for those ahead of it.
+    const connectTimeout = setTimeout(() => {
+      if (conn.readyState === WebSocket.CONNECTING) conn.close();
+    }, CONNECT_TIMEOUT_MS * connectingPorts.size);
     const finishAttempt = () => {
+      clearTimeout(connectTimeout);
       pendingConnections.delete(port);
       finishConnection();
     };

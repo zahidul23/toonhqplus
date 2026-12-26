@@ -2059,6 +2059,24 @@ export function SidebarApp() {
     };
   }, [refresh]);
 
+  // Look for games as soon as someone returns to the page, as they may have just started one.
+  useEffect(() => {
+    if (trackerEnabled !== true) return;
+    let last = 0;
+    const discover = () => {
+      if (document.hidden || Date.now() - last < 3000) return;
+      last = Date.now();
+      browser.runtime.sendMessage({ type: 'DISCOVER_GAMES' }).catch(() => { });
+    };
+    discover();
+    window.addEventListener('focus', discover);
+    document.addEventListener('visibilitychange', discover);
+    return () => {
+      window.removeEventListener('focus', discover);
+      document.removeEventListener('visibilitychange', discover);
+    };
+  }, [trackerEnabled]);
+
   useEffect(() => {
     if (trackerEnabled !== true) return;
 

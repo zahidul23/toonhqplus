@@ -16,12 +16,14 @@ async function createTracker(enabled = true, initialize = true, storedPreference
   const storage = storedPreference === undefined ? {} : { 'tracker-enabled': storedPreference };
   const event = () => ({ addListener() {} });
   class Socket {
+    static CONNECTING = 0;
     static OPEN = 1;
     readyState = 0;
     sent = [];
     constructor(url) { this.url = url; sockets.push(this); }
     send(data) { this.sent.push(JSON.parse(data)); }
     open() { this.readyState = 1; this.onopen(); }
+    close() { this.fail(); }
     fail() { this.readyState = 3; this.onerror(); this.onclose(); }
   }
   const context = {
@@ -164,4 +166,15 @@ test('Toons connecting or being deleted at the same moment do not erase each oth
   assert.equal((await removed).success, true);
   for (let i = 0; i < 5; i++) await h.flush();
   assert.equal(h.settings['tracker-toon-list'].map(toon => toon.id).join(), 'a,b,c');
+});
+
+test('a game that never answers is given up on, with extra time for those waiting behind it', async () => {
+  const h = await createTracker(true, true, true);
+  const giveUp = h.sockets.map((_, i) => h.timers.filter(timer => timer.delay === 4000 * (i + 1)));
+  assert.ok(h.sockets.length > 1 && giveUp.every(timers => timers.length === 1));
+  h.sockets[1].open();
+  giveUp[0][0].fn();
+  giveUp[1][0].fn();
+  assert.equal(h.sockets[0].readyState, 3);
+  assert.equal(h.sockets[1].readyState, 1);
 });
