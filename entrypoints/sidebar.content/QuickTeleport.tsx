@@ -309,7 +309,7 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
   const districtMenuRef = useRef<HTMLDivElement>(null);
   const selectedDistrictOptionRef = useRef<HTMLButtonElement>(null);
   const districtListRef = useRef<HTMLDivElement>(null);
-  const [districtListMaxHeight, setDistrictListMaxHeight] = useState(208);
+  const [districtMenuSize, setDistrictMenuSize] = useState({ width: 0, listMaxHeight: 208 });
   const quickTeleportActiveRef = useRef(false);
 
   useEffect(() => {
@@ -403,22 +403,17 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
     };
   }, [districtMenuOpen]);
 
-  // Let the district list grow into the room below it, down to the bottom of the nearest
-  // clipping container (the sidebar clips anything past its border). Never shorter than 13rem.
+  // The menu is fixed so the sidebar can't clip it, however short the sidebar is. It has no
+  // top or left, which keeps it under its button. The list can grow to the window's bottom.
   useLayoutEffect(() => {
     if (!districtMenuOpen) return;
     const measure = () => {
       const list = districtListRef.current;
       if (!list) return;
-      let clipBottom = window.innerHeight;
-      for (let el: Element | null = list.parentElement; el; el = el.parentElement || ((el.getRootNode() as ShadowRoot).host ?? null)) {
-        const style = getComputedStyle(el);
-        if (style.overflowY !== 'visible' || style.overflowX !== 'visible') {
-          clipBottom = Math.min(clipBottom, el.getBoundingClientRect().bottom);
-        }
-      }
-      // 12px leaves room for the list padding, menu border and a small gap.
-      setDistrictListMaxHeight(Math.max(208, Math.floor(clipBottom - list.getBoundingClientRect().top - 12)));
+      setDistrictMenuSize({
+        width: districtMenuRef.current!.offsetWidth,
+        listMaxHeight: Math.max(120, Math.floor(window.innerHeight - list.getBoundingClientRect().top - 16)),
+      });
     };
     measure();
     window.addEventListener('resize', measure);
@@ -428,7 +423,7 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
   useEffect(() => {
     if (!districtMenuOpen) return;
     selectedDistrictOptionRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [districtMenuOpen, districtId, districtListMaxHeight]);
+  }, [districtMenuOpen, districtId, districtMenuSize]);
 
   useEffect(() => {
     if (refreshCooldown <= 0) return;
@@ -804,7 +799,7 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
           <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 text-white/40 transition-transform ${districtMenuOpen ? 'rotate-180' : ''}`}><path d="m6 9 6 6 6-6" /></svg>
         </button>
         {districtMenuOpen && (
-          <div className="absolute left-0 right-0 top-full z-50 mt-1 rounded-lg border border-white/10 bg-[#152c22] shadow-2xl">
+          <div className="fixed z-50 mt-1 rounded-lg border border-white/10 bg-[#152c22] shadow-2xl" style={{ width: districtMenuSize.width }}>
           {/* Column headers: px-3.5 lines Name up with the district names and
               Population up with the badges (list p-1 plus row px-2.5). */}
           <div role="group" aria-label="Sort districts" className="flex items-center justify-between gap-2 border-b border-white/10 px-3.5 py-1.5">
@@ -825,7 +820,7 @@ export function QuickTeleport({ showDistrictIndicators = true }: { showDistrictI
               );
             })}
           </div>
-          <div ref={districtListRef} role="listbox" aria-labelledby="teleport-district-label" className="overflow-y-auto p-1 custom-scrollbar" style={{ maxHeight: districtListMaxHeight }}>
+          <div ref={districtListRef} role="listbox" aria-labelledby="teleport-district-label" className="overflow-y-auto p-1 custom-scrollbar" style={{ maxHeight: districtMenuSize.listMaxHeight }}>
             {sortedDistricts.map(district => {
               const value = String(district.id);
               const selected = value === districtId;
