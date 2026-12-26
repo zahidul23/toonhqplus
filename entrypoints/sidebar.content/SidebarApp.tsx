@@ -2618,7 +2618,7 @@ export function SidebarApp() {
 
               {activeTab === 'settings' && (
                 <section className="flex-1 flex flex-col min-h-0">
-                  <div className="flex-1 flex flex-col gap-3 p-1 overflow-y-auto custom-scrollbar min-h-0">
+                  <div className="-mr-3 flex-1 flex flex-col gap-3 p-1 overflow-x-hidden overflow-y-auto custom-scrollbar min-h-0 *:w-[286px]">
                     <div className="space-y-3">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-green-300/80">Customization</h4>
                       <NavbarSettings

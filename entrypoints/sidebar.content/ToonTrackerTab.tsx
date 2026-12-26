@@ -323,7 +323,7 @@ const ToonHeader = React.memo(({
   const isActive = !!toon && activeToonIds.includes(String(toon.id));
 
   return (
-  <div ref={dropdownRef} className={`relative z-[300] mb-1 flex shrink-0 items-center gap-3 ${isExpanded ? 'w-[17rem]' : ''}`}>
+  <div ref={dropdownRef} className={`relative z-[300] mb-1 flex shrink-0 items-center gap-3 ${isExpanded ? 'w-[17rem]' : 'mr-3'}`}>
     {trackerEnabled !== true ? (
       <div className="flex-1 flex items-center min-w-0 gap-3">
         <div className="w-10 h-10 rounded-full border border-white/10 bg-black/20 overflow-hidden shrink-0 relative flex items-center justify-center">
@@ -2374,7 +2374,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
   const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} font-extrabold text-white`;
 
   return (
-    <section key="main-tracker" className={`relative flex-1 flex flex-col overflow-hidden ${isExpanded ? 'h-full' : ''}`}>
+    <section key="main-tracker" className={`relative flex-1 flex flex-col overflow-hidden ${isExpanded ? 'h-full' : '-mr-3'}`}>
       {showNotificationFallback && (
         <div role="dialog" aria-label="Notification permission help" onKeyDown={event => {
           if (event.key === 'Escape') setShowNotificationFallback(false);
@@ -2405,7 +2405,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
         startSync={startSync}
         trackerEnabled={trackerEnabled}
       />
-      <div className={`flex-1 overflow-y-auto custom-scrollbar ${isExpanded ? 'pt-2' : 'py-2 pr-2'}`}>
+      <div className={`flex-1 overflow-y-auto custom-scrollbar ${isExpanded ? 'pt-2' : 'overflow-x-hidden py-2 *:w-[294px]'}`}>
         {trackerEnabled === true && toonTrackerData ? (
           <div className={`animate-in fade-in slide-in-from-bottom-2 duration-300 ${isExpanded ? 'grid min-h-full grid-cols-[17rem_1fr] gap-2.5' : 'flex flex-col gap-3'}`}>
             <div className="flex flex-col gap-4">
