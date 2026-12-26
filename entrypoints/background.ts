@@ -21,6 +21,8 @@ const VIEW_TOON_STYLE_CONTEXT_MENU_ID = 'view-toon-style';
 const TTR_RENDITION_ORIGIN = 'https://rendition.toontownrewritten.com';
 const UPDATE_ACTIVATION_PENDING_KEY = 'toonhqplus-update-activation-pending';
 
+type SavedToon = { id: string; name: string; style: string; laff: number };
+
 async function reconcileStoredToonOrder(toonIds: Iterable<string | number>): Promise<void> {
   const stored = await getSetting<unknown>('tracker-toon-order');
   const normalized = normalizeToonOrderSetting(stored);
@@ -62,6 +64,7 @@ export default defineBackground(() => {
   }>();
   let rewardNotificationSequence = 0;
   let rewardNotificationQueue: Promise<void> = Promise.resolve();
+  let toonListQueue: Promise<void> = Promise.resolve();
   let trackerEnabled: boolean | undefined = undefined;
   let trackerPreferenceRevision = 0;
   let trackingTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -202,6 +205,20 @@ export default defineBackground(() => {
   }
 
   let broadcastTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  /** Changes the saved Toons one at a time, so games connecting together can't overwrite each other. */
+  function updateToonList(change: (list: SavedToon[]) => SavedToon[]): Promise<void> {
+    const update = toonListQueue.then(async () => {
+      const list = await getSetting<SavedToon[]>('tracker-toon-list') || [];
+      const updated = change(list);
+      if (updated === list) return;
+      await setSetting('tracker-toon-list', updated);
+      await reconcileStoredToonOrder(updated.map(toon => toon.id));
+      broadcastStatus();
+    });
+    toonListQueue = update.catch(() => { });
+    return update;
+  }
 
   async function _broadcastStatus() {
     const instances = Array.from(connections.entries()).map(([p, info]) => ({
@@ -464,22 +481,13 @@ export default defineBackground(() => {
             broadcastToonLaffUpdated(toonId, msgData.data.laff).catch(() => { });
           }
 
-          getSetting<{ id: string; name: string; style: string; laff: number }[]>('tracker-toon-list').then(prev => {
-            const list = prev || [];
+          updateToonList(list => {
             const updatedToon = { id: toonId, name: msgData.data.toon.name, style: msgData.data.toon.style, laff: msgData.data.laff.max };
             const existingIndex = list.findIndex(t => t.id === toonId);
-            let updated;
-            if (existingIndex >= 0) {
-              if (list[existingIndex].laff === updatedToon.laff && list[existingIndex].style === updatedToon.style) return;
-              updated = [...list];
-              updated[existingIndex] = updatedToon;
-            } else {
-              updated = [...list, updatedToon];
-            }
-            setSetting('tracker-toon-list', updated)
-              .then(() => reconcileStoredToonOrder(updated.map(toon => toon.id)))
-              .catch(console.error);
-          });
+            if (existingIndex < 0) return [...list, updatedToon];
+            if (list[existingIndex].laff === updatedToon.laff && list[existingIndex].style === updatedToon.style) return list;
+            return list.map((saved, index) => index === existingIndex ? updatedToon : saved);
+          }).catch(console.error);
 
           if (!primaryPort) {
             primaryPort = port;
@@ -769,12 +777,8 @@ export default defineBackground(() => {
       setSetting('last-tracker-toon-id', message.toonId).catch(console.error);
       sendResponse({ success: true });
     } else if (message.type === 'REMOVE_TOON') {
-      getSetting<{ id: string; name: string; style: string; laff: number }[]>('tracker-toon-list').then(async list => {
-        const removedToonId = String(message.toonId);
-        const updated = (list || []).filter(t => String(t.id) !== removedToonId);
-        await setSetting('tracker-toon-list', updated);
-        await reconcileStoredToonOrder(updated.map(toon => toon.id));
-        broadcastStatus();
+      const removedToonId = String(message.toonId);
+      updateToonList(list => list.filter(t => String(t.id) !== removedToonId)).then(() => {
         sendResponse({ success: true });
       }).catch(error => sendResponse({ success: false, error: error instanceof Error ? error.message : String(error) }));
       return true;
