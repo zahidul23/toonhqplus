@@ -2162,7 +2162,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
     return groups.slice(0, isExpanded ? 10 : RECENT_REWARD_LIMIT);
   }, [filteredRewardHistory, isExpanded]);
 
-  const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} leading-6 font-extrabold text-emerald-300`;
+  const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} leading-6 font-bold text-white`;
   const panelClass = 'rounded-xl bg-[#08211d]';
   const panelHeaderClass = `flex w-full items-center justify-between rounded-t-xl bg-[#030f0c] px-3 last:rounded-b-xl ${isExpanded ? 'py-1.5' : 'py-1'}`;
   const panelBodyClass = isExpanded ? 'p-2.5' : 'p-1.5';
