@@ -500,10 +500,10 @@ const SOSTableView = React.memo(({ sos, sortBy }: { sos: Record<string, number>;
 
 /** Suit name, its card, and behind the summons held. */
 const SUMMON_SUITS = [
-  ['Bossbot', 'bg-[#735239]', 'bg-[#3d2818]'],
-  ['Lawbot', 'bg-[#2e5db1]', 'bg-[#152f66]'],
-  ['Cashbot', 'bg-[#1f7a34]', 'bg-[#0b3f18]'],
-  ['Sellbot', 'bg-[#7d2ba6]', 'bg-[#45105f]'],
+  ['Bossbot', 'bg-[#42301f]', 'bg-[#a9744c]'],
+  ['Lawbot', 'bg-[#1a3566]', 'bg-[#3f7ae0]'],
+  ['Cashbot', 'bg-[#12481f]', 'bg-[#269648]'],
+  ['Sellbot', 'bg-[#471c60]', 'bg-[#a546d8]'],
 ];
 /** Key in the game's data, label, and icon. */
 const SUMMON_TYPES = [
@@ -531,7 +531,7 @@ const SummonsTableView = React.memo(({ summons }: { summons: any }) => {
               <img src={`https://toonhq.org/static/assets/cogs/${image}`} alt="" className={`${summonPortraitClass} mx-auto my-1 min-[1500px]:my-1.5 ${any ? '' : 'opacity-50 grayscale'}`} />
               <div className="grid grid-cols-3 gap-1">
                 {SUMMON_TYPES.map(([type, label, path]) => (
-                  <div key={type} role="img" title={label} aria-label={`${label}: ${summon?.[type] ? 'yes' : 'no'}`} className={`flex justify-center rounded-md py-1 ${summon?.[type] ? `${heldColor} text-white` : any ? 'text-white/30' : 'text-white/20'}`}>
+                  <div key={type} role="img" title={label} aria-label={`${label}: ${summon?.[type] ? 'yes' : 'no'}`} className={`flex justify-center rounded-md py-1 ${summon?.[type] ? `${heldColor} text-white` : 'bg-black/30 text-white/25'}`}>
                     <SummonIcon path={path} className="h-4 w-4 min-[1500px]:h-5 min-[1500px]:w-5" />
                   </div>
                 ))}
