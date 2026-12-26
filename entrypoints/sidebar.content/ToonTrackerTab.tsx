@@ -1180,14 +1180,14 @@ const RewardTimelineChart = React.memo(({ history, timeframe }: { history: Rewar
   );
 });
 
-const DEPT_COLORS: Record<string, { bg: string, border: string, text: string, accent: string }> = {
-  sell: { bg: '#4c0d6b', border: '#9d4edd', text: '#f3e8ff', accent: '#d8b4fe' },
-  cash: { bg: '#14532d', border: '#22c55e', text: '#f0fdf4', accent: '#86efac' },
-  law: { bg: '#1e3a8a', border: '#60a5fa', text: '#eff6ff', accent: '#93c5fd' },
-  boss: { bg: '#4a3728', border: '#8c5d3d', text: '#fafaf9', accent: '#d6d3d1' }
+const DEPT_COLORS: Record<string, { bg: string, border: string, text: string, accent: string, solid: string, bar: string }> = {
+  sell: { bg: '#4c0d6b', border: '#9d4edd', text: '#f3e8ff', accent: '#d8b4fe', solid: '#7d2ba6', bar: '#a546d8' },
+  cash: { bg: '#14532d', border: '#22c55e', text: '#f0fdf4', accent: '#86efac', solid: '#1f7a34', bar: '#269648' },
+  law: { bg: '#1e3a8a', border: '#60a5fa', text: '#eff6ff', accent: '#93c5fd', solid: '#2e5db1', bar: '#3f7ae0' },
+  boss: { bg: '#4a3728', border: '#8c5d3d', text: '#fafaf9', accent: '#e8c4a6', solid: '#735239', bar: '#a9744c' }
 };
 
-const DEFAULT_COLORS = { bg: '#1f2937', border: '#374151', text: '#f9fafb', accent: '#9ca3af' };
+const DEFAULT_COLORS = { bg: '#1f2937', border: '#374151', text: '#f9fafb', accent: '#9ca3af', solid: '#4b5563', bar: '#8b95a5' };
 
 const STAT_LABELS: Record<string, { short: string, long: string }> = {
   boss: { short: 'Options', long: 'Stock Options' },
@@ -1203,7 +1203,7 @@ const SuitRecommendations = ({ dept, remaining, statName, colors }: { dept: stri
 
   const highestCount = Math.floor(remaining / highest.val);
   const rem = remaining % highest.val;
-  const rows = Array(highestCount).fill(highest);
+  const rows: any[] = Array(highestCount).fill(highest);
 
   if (rem > 0) {
     const bestFit = items.reduce((prev: any, curr: any) =>
@@ -1215,20 +1215,27 @@ const SuitRecommendations = ({ dept, remaining, statName, colors }: { dept: stri
 
   const total = rows.reduce((acc: number, row: any) => acc + row.val, 0);
 
+  // The same run several times in a row is one line.
+  const lines = [...new Set(rows)].map(run => ({ run, times: rows.filter(row => row === run).length }));
+
   return (
-    <div className="bg-black/10 rounded p-2 border border-white/5 flex flex-col gap-1.5">
-      {rows.map((row: any, i: number) => (
-        <div key={i} className="flex justify-between items-center text-[10.5px] font-medium opacity-80" style={{ color: colors.text }}>
-          <span className="truncate">{row.name}</span>
-          <PayoutHint runs={row.runs} className="shrink-0 ml-2">~{row.val.toLocaleString()} {statName}</PayoutHint>
+    <div className="flex flex-col gap-1.5 text-white tabular-nums">
+      {lines.map(({ run, times }) => (
+        <div key={run.name} className="flex justify-between gap-2">
+          <span className="truncate">{times > 1 && <b>{times}× </b>}{run.name}</span>
+          <PayoutHint runs={run.runs} className="shrink-0">~{run.val.toLocaleString()}</PayoutHint>
         </div>
       ))}
-      <div className="pt-1 mt-1 border-t border-white/10 text-right text-[11.5px] font-black" style={{ color: colors.text }}>
-        <span className="text-left">Total</span> <span style={{ color: colors.accent }}>~{total.toLocaleString()} {statName}</span>
+      <div className="flex justify-between gap-2 border-t border-white/15 pt-1.5 font-bold">
+        <span>Total</span><span style={{ color: colors.accent }}>~{total.toLocaleString()} {statName}</span>
       </div>
     </div>
   );
 };
+
+const Chevron = ({ open, size = 14 }: { open: boolean; size?: number }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`text-white transition-transform duration-300 ${open ? '' : '-rotate-90'}`}><path d="m6 9 6 6 6-6" /></svg>
+);
 
 const ToonSuitsView = React.memo(({
   cogsuits,
@@ -1256,18 +1263,18 @@ const ToonSuitsView = React.memo(({
   }
 
   return (
-    <div className={condensed ? "grid w-full min-w-0 content-start items-start grid-cols-2 gap-2 border-l border-white/10 px-4" : `animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'grid grid-cols-2 gap-3' : 'space-y-3'}`}>
+    <div className={condensed ? "grid w-full min-w-0 content-start items-start grid-cols-2 gap-2 border-l border-white/10 px-4" : `animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'grid grid-cols-2 gap-2.5' : 'space-y-2'}`}>
       {suits.map(([id, suit]) => {
         const dept = (suit.department.toLowerCase().endsWith('bot') ? suit.department.toLowerCase().slice(0, -3) : suit.department.toLowerCase()) as keyof typeof DEPT_COLORS;
         const colors = DEPT_COLORS[dept] || DEFAULT_COLORS;
         const statLabels = STAT_LABELS[dept] || { short: 'Points', long: 'Points' };
-        const statName = condensed ? statLabels.short : statLabels.long;
+        const statName = isExpanded ? statLabels.long : statLabels.short;
 
         const isMaxed = suit.level >= 50;
         const isReady = suit.promotion && suit.promotion.current >= suit.promotion.target;
         const remaining = suit.promotion ? suit.promotion.target - suit.promotion.current : 0;
         const progress = suit.promotion ? (suit.promotion.current / suit.promotion.target) * 100 : 0;
-        const cogName = (suit.suit?.name || 'No Disguise').replace(/\u0003/g, '') + (suit.version === 2 ? ' V2.0' : '');
+        const cogName = (suit.suit?.name || 'No Disguise').replace(/\u0003/g, '') + (suit.version === 2 ? ' v2.0' : '');
 
         if (condensed) {
           return (
@@ -1298,48 +1305,34 @@ const ToonSuitsView = React.memo(({
           );
         }
 
+        const showRuns = isExpanded || expandedSuitId === id;
         return (
-          <div key={id} className={`relative rounded-lg border flex flex-col transition-all hover:brightness-110 shadow-md group/suit ${isMaxed && !isExpanded ? 'p-3 gap-0' : 'p-4 gap-3'}`} style={{ backgroundColor: colors.bg, borderColor: `${colors.border}60` }}>
-            <div className="flex justify-between items-center gap-2">
-              <span className="text-[11.5px] font-bold text-white uppercase tracking-widest truncate">{suit.department}</span>
-              <div className="flex items-center shrink-0">
-                {isMaxed && !isExpanded ? (
-                  <div className="text-[10.5px] font-black uppercase tracking-widest px-2 py-0.5 rounded border bg-black/20" style={{ color: colors.accent, borderColor: `${colors.border}40` }}>Maxed</div>
-                ) : (
-                  <div className="flex items-center h-5 px-2 rounded border bg-black/20 shadow-sm" style={{ color: colors.text, borderColor: `${colors.border}40` }}>
-                    <span className="text-[11.5px] font-bold italic whitespace-nowrap opacity-70">{cogName}</span>
-                    <div className="w-[1px] h-3 bg-white/20 mx-1.5" />
-                    <span className="text-[11.5px] font-black whitespace-nowrap">Lv. {suit.level}</span>
-                  </div>
-                )}
+          <section key={id} className="flex flex-col overflow-hidden rounded-xl text-[13px] text-white" style={{ backgroundColor: `color-mix(in srgb, ${colors.solid} 32%, #06120f)` }}>
+            <header className="flex items-center gap-2 px-3 py-1.5" style={{ backgroundColor: colors.solid }}>
+              <img src={getExtensionImageUrl(`images/suits/${suit.department}.png`)} alt={suit.department} title={suit.department} className="h-6 w-6" />
+              <h5 className={`truncate font-extrabold ${isExpanded ? 'text-[15px]' : 'text-sm'}`}>{cogName}</h5>
+              <span className="ml-auto shrink-0 font-bold">{isExpanded ? 'Level' : 'Lv.'} {suit.level}</span>
+            </header>
+            <div className="flex flex-1 flex-col gap-2 px-3 py-2.5">
+              <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                <b style={{ color: colors.accent }}>{isMaxed ? 'Maxed' : isReady ? 'Ready for promotion' : `${remaining.toLocaleString()} ${statName} to go`}</b>
+                {!isMaxed && suit.promotion && <span className="text-white/75">{suit.promotion.current.toLocaleString()} / {suit.promotion.target.toLocaleString()}</span>}
               </div>
-            </div>
-            <div className="flex-1 min-w-0">
-              {isMaxed ? (
-                isExpanded && <div className="text-[10.5px] font-black uppercase tracking-widest px-2 py-1.5 rounded border text-center shadow-sm" style={{ color: colors.accent, backgroundColor: 'rgba(0,0,0,0.3)', borderColor: `${colors.border}40` }}>Maxed</div>
-              ) : isReady ? (
-                <div className="text-[10.5px] font-black uppercase tracking-widest px-2 py-1.5 rounded border text-center shadow-sm" style={{ color: '#ffffff', backgroundColor: colors.border, borderColor: colors.border }}>Ready for promotion</div>
-              ) : suit.promotion ? (
-                <div className="relative h-6 w-full bg-black/30 rounded border overflow-hidden flex items-center justify-center p-[1px]" style={{ borderColor: `${colors.border}40` }}>
-                  <div className="absolute inset-y-0 left-0 transition-all duration-700 shadow-[0_0_10px_rgba(255,255,255,0.1)]" style={{ width: `${Math.min(100, progress)}%`, backgroundColor: `${colors.border}80` }} />
-                  <span className="relative z-10 text-[10.5px] font-black uppercase tracking-widest text-center leading-none" style={{ color: colors.text }}>{remaining.toLocaleString()} {statName} remaining</span>
-                </div>
-              ) : null}
-            </div>
-            {!isMaxed && suit.promotion && remaining > 0 && setExpandedSuitId && (
-              <div className="pt-1 mt-1 border-t border-white/10">
-                <button onClick={(e) => { e.stopPropagation(); setExpandedSuitId(expandedSuitId === id ? null : id); }} className="w-full py-1.5 flex items-center justify-center gap-2 rounded hover:bg-black/10 transition-colors group cursor-pointer">
-                  <span className="text-[9.5px] font-black uppercase tracking-[0.2em] opacity-40 group-hover:opacity-100 transition-opacity" style={{ color: colors.text }}>{expandedSuitId === id ? 'Hide Recommendations' : 'Show Recommendations'}</span>
-                  <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-300 ${expandedSuitId === id ? 'rotate-180' : ''}`} style={{ color: colors.accent }}><polyline points="6 9 12 15 18 9" /></svg>
-                </button>
-                {expandedSuitId === id && (
-                  <div className="animate-in fade-in slide-in-from-top-1 duration-200 mt-2 space-y-1.5 pb-1">
-                    <SuitRecommendations dept={dept} remaining={remaining} statName={statName} colors={colors} />
-                  </div>
-                )}
+              <div className="h-2.5 shrink-0 overflow-hidden rounded-full bg-black/40">
+                <div className="h-full rounded-full transition-all duration-700" style={{ width: `${isMaxed ? 100 : Math.min(100, progress)}%`, backgroundColor: colors.bar }} />
               </div>
-            )}
-          </div>
+              {!isMaxed && remaining > 0 && (
+                <>
+                  {!isExpanded && (
+                    <button type="button" aria-expanded={showRuns} onClick={() => setExpandedSuitId?.(showRuns ? null : id)} className="flex cursor-pointer items-center gap-1.5 self-start text-xs font-bold text-white/80 hover:text-white">
+                      Recommended runs <Chevron open={showRuns} size={12} />
+                    </button>
+                  )}
+                  {showRuns && <SuitRecommendations dept={dept} remaining={remaining} statName={statName} colors={colors} />}
+                </>
+              )}
+            </div>
+          </section>
         );
       })}
     </div>
@@ -2345,8 +2338,10 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
     );
   }
 
+  const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} font-extrabold text-white`;
+
   return (
-    <section key="main-tracker" className="relative flex-1 flex flex-col overflow-hidden">
+    <section key="main-tracker" className={`relative flex-1 flex flex-col overflow-hidden ${isExpanded ? 'h-full' : ''}`}>
       {showNotificationFallback && (
         <div role="dialog" aria-label="Notification permission help" onKeyDown={event => {
           if (event.key === 'Escape') setShowNotificationFallback(false);
@@ -2377,12 +2372,12 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
         startSync={startSync}
         trackerEnabled={trackerEnabled}
       />
-      <div className="flex-1 overflow-y-auto custom-scrollbar py-2 pr-2">
+      <div className={`flex-1 overflow-y-auto custom-scrollbar ${isExpanded ? 'pt-2' : 'py-2 pr-2'}`}>
         {trackerEnabled === true && toonTrackerData ? (
-          <div className={`animate-in fade-in slide-in-from-bottom-2 duration-300 ${isExpanded ? 'grid grid-cols-[320px_1fr] gap-4' : 'flex flex-col gap-4'}`}>
+          <div className={`animate-in fade-in slide-in-from-bottom-2 duration-300 ${isExpanded ? 'grid min-h-full grid-cols-[17rem_1fr] gap-2.5' : 'flex flex-col gap-3'}`}>
             <div className="flex flex-col gap-4">
               <div
-                className={`space-y-2 rounded-xl bg-[linear-gradient(180deg,rgba(8,47,73,0.4),rgba(3,7,18,0.55))] px-2 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] h-full ${isExpanded ? 'border border-white/5' : ''}`}
+                className={isExpanded ? 'flex h-full flex-col gap-1.5' : 'space-y-1.5'}
               >
                 <div
                   role={isExpanded ? undefined : 'button'}
@@ -2400,12 +2395,12 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                   }}
                   className={`w-full flex items-center px-2 py-1 group ${isExpanded ? '' : 'cursor-pointer'}`}
                 >
-                  <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white transition-colors">Rewards</h4>
+                  <h4 className={sectionTitleClass}>Rewards</h4>
                   <div className="ml-auto flex items-center gap-2">
                     <button
                     type="button"
                     onClick={toggleRewardNotifications}
-                    className={`relative z-[100] group/notify p-0.5 transition-all cursor-pointer ${rewardNotificationsEnabled ? 'text-emerald-300 opacity-100' : 'text-white/35 opacity-55 hover:opacity-90 hover:text-white/70'}`}
+                    className={`relative z-[100] group/notify p-0.5 transition-all cursor-pointer ${rewardNotificationsEnabled ? 'text-emerald-300 opacity-100' : 'text-white/60 hover:text-white'}`}
                     aria-label={`${rewardNotificationsEnabled ? 'Disable' : 'Enable'} reward notifications`}
                     aria-pressed={rewardNotificationsEnabled}
                   >
@@ -2419,11 +2414,11 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                       <span className="block">Click to {rewardNotificationsEnabled ? 'disable.' : 'enable.'}</span>
                     </span>
                     </button>
-                    {!isExpanded && <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-300 ${expandedSections.rewards ? '-rotate-90' : 'rotate-0'}`}><path d="m6 9 6 6 6-6" /></svg>}
+                    {!isExpanded && <Chevron open={expandedSections.rewards} />}
                   </div>
                 </div>
                 {toonTrackerData.data.rewards && (
-                  <div className={`flex justify-between items-center py-3 ${isExpanded ? 'px-2' : 'px-2'}`}>
+                  <div className={isExpanded ? 'flex flex-col gap-1' : 'grid grid-cols-5 gap-1'}>
                     {(() => {
                       const rewards = toonTrackerData.data.rewards!;
                       const totals = {
@@ -2434,11 +2429,11 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                         summons: Object.values(rewards.summons || {}).reduce((a: number, b: any) => a + (b.single ? 1 : 0) + (b.building ? 1 : 0) + (b.invasion ? 1 : 0), 0),
                       };
                       const types = [
-                        { id: 'sos', img: 'sos.webp', count: totals.sos, bg: '#6b21a8' },
-                        { id: 'unites', img: 'unites.webp', count: totals.unites, bg: '#14532d' },
-                        { id: 'summons', img: 'summons.webp', count: totals.summons, bg: '#1e3a5f' },
-                        { id: 'pinkslips', img: 'pinkslips.webp', count: totals.pinkslips, bg: '#4a3728' },
-                        { id: 'remotes', img: 'remotes.webp', count: totals.remotes, bg: '#991b1b' }
+                        { id: 'sos', label: 'SOS Cards', img: 'sos.webp', count: totals.sos, bg: '#6b21a8' },
+                        { id: 'unites', label: 'Unites', img: 'unites.webp', count: totals.unites, bg: '#14532d' },
+                        { id: 'summons', label: 'Cog Summons', img: 'summons.webp', count: totals.summons, bg: '#1e3a5f' },
+                        { id: 'pinkslips', label: 'Pink Slips', img: 'pinkslips.webp', count: totals.pinkslips, bg: '#4a3728' },
+                        { id: 'remotes', label: 'Remotes', img: 'remotes.webp', count: totals.remotes, bg: '#991b1b' }
                       ] as const;
 
                       const handleRewardClick = (e: React.MouseEvent, category: RewardCategory) => {
@@ -2448,31 +2443,28 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                         }));
                       };
 
+                      if (isExpanded) return types.map(rt => (
+                        <button key={rt.id} type="button" onClick={(e) => handleRewardClick(e, rt.id)} className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg bg-[#08211d] px-2.5 py-1.5 text-white transition-colors hover:bg-[#145837]">
+                          <img src={getExtensionImageUrl(`images/${rt.img}`)} alt="" className="h-7 w-7 object-contain" />
+                          <span className="text-[15px] font-bold">{rt.label}</span>
+                          <span className="ml-auto min-w-10 rounded-full px-2 py-0.5 text-center text-[13px] font-extrabold tabular-nums" style={{ backgroundColor: rt.bg }}>{rt.count}</span>
+                        </button>
+                      ));
+
                       return types.map(rt => (
-                        <div
-                          key={rt.id}
-                          onClick={(e) => handleRewardClick(e, rt.id)}
-                          className="relative group/reward flex flex-col items-center gap-1 cursor-pointer"
-                        >
-                          <div className={`${isExpanded ? 'w-12 h-12' : 'w-10 h-10'} rounded-full bg-black/40 border border-white/10 p-1.5 flex items-center justify-center relative transition-all group-hover/reward:scale-110 group-hover/reward:border-white/30 group-hover/reward:bg-black/60 shadow-lg`}>
-                            <img src={getExtensionImageUrl(`images/${rt.img}`)} alt={rt.id} className="w-full h-full object-contain filter drop-shadow-[0_0_2px_rgba(255,255,255,0.3)]" />
-                            {rt.count > 0 && <div
-                              className={`${isExpanded ? 'min-w-[20px] h-[20px] text-[11px]' : 'min-w-[18px] h-[18px] text-[10px]'} absolute -top-1 -right-1 px-1 rounded-full flex items-center justify-center font-black text-white border border-white/20 shadow-xl z-10`}
-                              style={{ backgroundColor: rt.bg }}
-                            >
-                              {rt.count}
-                            </div>}
-                          </div>
-                        </div>
+                        <button key={rt.id} type="button" title={rt.label} aria-label={`${rt.label}: ${rt.count}`} onClick={(e) => handleRewardClick(e, rt.id)} className="flex cursor-pointer flex-col items-center gap-1 rounded-lg bg-[#08211d] px-1 py-1.5 text-white transition-colors hover:bg-[#145837]">
+                          <img src={getExtensionImageUrl(`images/${rt.img}`)} alt="" className="h-7 w-7 object-contain" />
+                          <span className="w-full rounded-full py-0.5 text-center text-xs leading-none font-extrabold tabular-nums" style={{ backgroundColor: rt.bg }}>{rt.count}</span>
+                        </button>
                       ));
                     })()}
                   </div>
                 )}
                 {(expandedSections.rewards || isExpanded) && (
-                  <div className="animate-in fade-in slide-in-from-top-1 duration-200">
-                    <div className="bg-slate-950/30 rounded-lg border border-sky-200/10 overflow-hidden">
+                  <div className={`animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'relative mt-1 min-h-44 flex-1' : ''}`}>
+                    <div className={`overflow-hidden rounded-xl bg-[#08211d] ${isExpanded ? 'absolute inset-0 flex flex-col' : ''}`}>
                       <div className="px-3 py-2 bg-white/[0.04] border-b border-white/5 flex items-center justify-between gap-3">
-                        <div className="text-[9px] font-black uppercase tracking-widest text-sky-100/45">Recent Rewards</div>
+                        <div className="text-[13px] font-bold text-white">Recent Rewards</div>
                         {allGroups.length > 5 && (
                           <button
                             onClick={(e) => {
@@ -2481,14 +2473,14 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                                 detail: { tab: 'reward_details' }
                               }));
                             }}
-                            className="text-[9px] font-black uppercase tracking-widest text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
+                            className="text-xs font-bold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
                           >
                             Show All
                           </button>
                         )}
                       </div>
                       {visibleGroups.length > 0 ? (
-                        <div className={`divide-y divide-white/[0.06] overflow-y-auto custom-scrollbar ${isExpanded ? 'max-h-[calc(100vh-350px)]' : 'max-h-56'}`}>
+                        <div className={`divide-y divide-white/[0.06] overflow-y-auto custom-scrollbar ${isExpanded ? 'min-h-0 flex-1' : 'max-h-56'}`}>
                           {visibleGroups.map((group) => (
                             <RewardHistoryGroup key={group.timestamp} group={group} />
                           ))}
@@ -2500,11 +2492,11 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
               </div>
 
             </div>
-            <div className={isExpanded ? "flex flex-col gap-4" : "contents"}>
-              <div className="space-y-2 rounded-xl border border-fuchsia-300/10 bg-[linear-gradient(180deg,rgba(88,28,135,0.22),rgba(17,24,39,0.5))] px-2 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+            <div className={isExpanded ? "flex min-w-0 flex-col gap-3" : "contents"}>
+              <div className="space-y-1.5">
                 <button onClick={() => !isExpanded && toggleSection('suits')} className={`w-full flex items-center justify-between px-2 py-1 group ${isExpanded ? 'cursor-default' : 'cursor-pointer'}`}>
-                  <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white transition-colors">Cog Suits</h4>
-                  {!isExpanded && <div className="flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-300 ${expandedSections.suits ? '-rotate-90' : 'rotate-0'}`}><path d="m6 9 6 6 6-6" /></svg></div>}
+                  <h4 className={sectionTitleClass}>Cog Suits</h4>
+                  {!isExpanded && <Chevron open={expandedSections.suits} />}
                 </button>
                 {(expandedSections.suits || isExpanded) && (
                   <ToonSuitsView
@@ -2515,28 +2507,27 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                   />
                 )}
               </div>
-              <div className="space-y-2 rounded-xl border border-amber-300/20 bg-[linear-gradient(180deg,rgba(120,53,15,0.22),rgba(28,25,23,0.45))] px-2 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+              <div className="space-y-1.5">
                 <button onClick={() => !isExpanded && toggleSection('tasks')} className={`w-full flex items-center justify-between px-2 py-1 group ${isExpanded ? 'cursor-default' : 'cursor-pointer'}`}>
-                  <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white transition-colors">ToonTasks</h4>
-                  {!isExpanded && <div className="flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-300 ${expandedSections.tasks ? '-rotate-90' : 'rotate-0'}`}><path d="m6 9 6 6 6-6" /></svg></div>}
+                  <h4 className={sectionTitleClass}>ToonTasks</h4>
+                  {!isExpanded && <Chevron open={expandedSections.tasks} />}
                 </button>
                 {(expandedSections.tasks || isExpanded) && (
-                  <div className={`animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'grid grid-cols-2 gap-4' : 'flex flex-col gap-2'}`}>
+                  <div className={`animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'grid grid-cols-2 gap-2.5' : 'flex flex-col gap-2'}`}>
                     {toonTrackerData?.data?.tasks && toonTrackerData.data.tasks.length > 0 ? toonTrackerData.data.tasks.map((task: any, i: number) => {
                       const progress = (task.objective.progress.current / task.objective.progress.target) * 100;
+                      const complete = task.objective.progress.text === "Complete";
                       return (
-                        <div key={i} className={`p-4 rounded-lg border flex flex-col gap-3 transition-all shadow-md group hover:brightness-[0.94] ${task.objective.progress.text === "Complete" ? 'bg-[#91e2af] border-green-600/30' : 'bg-[#fcf8ef] border-[#5c4a33]/30'}`}>
-                          <div className="space-y-0.5">
-                            <div className={`text-sm font-black leading-tight select-all ${task.objective.progress.text === "Complete" ? 'text-[#064e3b]' : 'text-[#4a3728]'}`}>{task.objective.text}</div>
-                            {task.objective.where && <div className="flex items-center gap-1"><svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={task.objective.progress.text === "Complete" ? 'text-green-800/60' : 'text-[#5c4a33]/60'}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg><span className={`text-[9.5px] font-black uppercase tracking-widest ${task.objective.progress.text === "Complete" ? 'text-green-800/60' : 'text-[#5c4a33]/60'}`}>{task.objective.where}</span></div>}
+                        <div key={i} className={`flex flex-col rounded-xl px-3 py-2.5 ${complete ? 'bg-[#91e2af] text-[#064e3b]' : 'bg-[#f3e6c8] text-[#4a3728]'}`}>
+                          <div className="text-sm leading-tight font-extrabold select-all">{task.objective.text}</div>
+                          <div className="mt-auto flex items-baseline justify-between gap-3 pt-1.5 text-xs font-bold">
+                            <span>{task.objective.where}</span>
+                            <span className="shrink-0 tabular-nums">{task.objective.progress.text}</span>
                           </div>
-                          <div className="space-y-1 pt-1">
-                            <div className="h-2 w-full bg-black/10 rounded-full overflow-hidden border border-black/5 p-[1px]"><div className={`h-full rounded-full transition-all duration-700 ${task.objective.progress.text === "Complete" ? 'bg-green-600 shadow-[0_0_8px_rgba(22,163,74,0.3)]' : 'bg-emerald-600 shadow-[0_0_5px_rgba(16,185,129,0.3)]'}`} style={{ width: `${Math.min(100, progress)}%` }} /></div>
-                            <div className={`text-right text-[11.5px] font-black uppercase tracking-[0.1em] ${task.objective.progress.text === "Complete" ? 'text-green-800' : 'text-emerald-700'}`}>{task.objective.progress.text}</div>
-                          </div>
+                          <div className="mt-1 h-2 shrink-0 overflow-hidden rounded-full bg-black/15"><div className="h-full rounded-full bg-[#15803d] transition-all duration-700" style={{ width: `${Math.min(100, progress)}%` }} /></div>
                         </div>
                       );
-                    }) : <div className={`py-6 text-center rounded-lg border border-dashed border-[#5c4a33]/30 bg-black/5 ${isExpanded ? 'col-span-2' : ''}`}><span className="text-[11.5px] font-bold text-[#5c4a33]/50 uppercase tracking-[0.3em]">No Active Tasks</span></div>}
+                    }) : <div className="col-span-full rounded-xl bg-[#08211d] py-6 text-center text-sm font-bold text-white/75">No Active Tasks</div>}
                   </div>
                 )}
               </div>
