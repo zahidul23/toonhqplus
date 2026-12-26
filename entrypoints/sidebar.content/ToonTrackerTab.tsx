@@ -227,50 +227,6 @@ const RewardMessage = React.memo(({ entry }: { entry: RewardHistoryEntry }) => {
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
-function SummonIcon({ active, type }: { active: boolean, type: 'cog' | 'bldg' | 'inv' }) {
-  const tooltips = { cog: 'Cog', bldg: 'Building', inv: 'Invasion' };
-
-  const icons = {
-    cog: (
-      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-        <circle cx="12" cy="7" r="4" />
-      </svg>
-    ),
-    bldg: (
-      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
-        <path d="M9 22v-4h6v4" />
-        <path d="M8 6h.01" />
-        <path d="M16 6h.01" />
-        <path d="M8 10h.01" />
-        <path d="M16 10h.01" />
-        <path d="M8 14h.01" />
-        <path d="M16 14h.01" />
-      </svg>
-    ),
-    inv: (
-      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <line x1="2" y1="12" x2="22" y2="12" />
-        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-      </svg>
-    )
-  };
-
-  return (
-    <div
-      title={tooltips[type]}
-      className={`w-6 h-6 rounded flex items-center justify-center border transition-all ${active
-        ? 'bg-purple-600 border-purple-400 text-white shadow-[0_0_8px_rgba(147,51,234,0.5)]'
-        : 'bg-black/40 border-white/5 text-white/10'
-        }`}
-    >
-      {icons[type]}
-    </div>
-  );
-}
-
 const COG_BUILDING = { name: 'Cog Building', val: 300, runs: [] as PayoutRun[] };
 const factoryRuns = (id: FacilityId) => [6, 5, 4, 3, 2, 1, 0].map(battles => payoutRun(id, battles));
 const fullAndMinimal = (...ids: FacilityId[]) => ids.flatMap(id => [payoutRun(id), payoutRun(id, 'shorter')]);
@@ -496,113 +452,44 @@ const SOS_IMAGES: Record<string, string> = {
   'Loopy Loopenloop': 'https://rendition.toontownrewritten.com/render/7412010201791b6c1b2c1b0e000e0e010400000000000000000000000000000000/portrait/128x128.webp',
 };
 
-const SOSTableView = React.memo(({ sos, sortBy }: { sos: Record<string, number>; sortBy: SOSTableSort }) => {
-  const sosGrid = [
-    // ['Sticky Lou', 'Julius Wheezer', 'Flippy', 'Clerk Clara', 'Lil Oldman', 'Moe Zart', 'Barnacle Bessie', 'Sofie Squirt'],
-    // ['Soggy Nell', 'Mr. Freeze', 'Daffy Don', 'Clerk Penny', 'Nancy Gas', 'Sid Sonata', 'Franz Neckvein', 'Rocky'],
-    // ['Soggy Bottom', 'Flim Flam', 'Madam Chuckle', 'Clerk Will', 'Stinky Ned', 'Barbara Seville', 'Clumsy Ned', 'Loopy Loopenloop']
-    ['Professor Pete', 'Flippy', 'Clerk Clara', 'Lil Oldman', 'Moe Zart', 'Barnacle Bessie', 'Sticky Lou', "Julius Wheezer"],
-    ['Baker Bridget', 'Daffy Don', 'Clerk Penny', 'Nancy Gas', 'Sid Sonata', 'Franz Neckvein', 'Soggy Nell', 'Mr. Freeze'],
-    ['Sofie Squirt', 'Madam Chuckle', 'Clerk Will', 'Stinky Ned', 'Barbara Seville', 'Clumsy Ned', 'Soggy Bottom', 'Flim Flam'],
-    ['Lord Lowden Clear', 'Professor Guffaw', 'Clerk Ray', 'Doctor Drift', 'Melody Wavers', 'Shelly Seaweed', 'Rocky', 'Loopy Loopenloop']
-  ];
+// In rows of 8, as shown.
+const SOS_ORDER = [
+  'Professor Pete', 'Flippy', 'Clerk Clara', 'Lil Oldman', 'Moe Zart', 'Barnacle Bessie', 'Sticky Lou', 'Julius Wheezer',
+  'Baker Bridget', 'Daffy Don', 'Clerk Penny', 'Nancy Gas', 'Sid Sonata', 'Franz Neckvein', 'Soggy Nell', 'Mr. Freeze',
+  'Sofie Squirt', 'Madam Chuckle', 'Clerk Will', 'Stinky Ned', 'Barbara Seville', 'Clumsy Ned', 'Soggy Bottom', 'Flim Flam',
+  'Lord Lowden Clear', 'Professor Guffaw', 'Clerk Ray', 'Doctor Drift', 'Melody Wavers', 'Shelly Seaweed', 'Rocky', 'Loopy Loopenloop',
+];
+const SOS_STAR_COLORS: Record<number, string> = { 5: 'bg-[#a86800]', 4: 'bg-[#6d3fb0]', 3: 'bg-[#1f62b0]' };
 
-  const cleanSosCounts = useMemo(() => Object.fromEntries(
+// The book fits its contents, so the wide columns keep it open as far as there is room.
+const rewardGridClass = 'grid grid-cols-[repeat(4,minmax(0,11rem))] gap-1.5 xl:grid-cols-[repeat(8,minmax(0,11rem))] min-[1500px]:gap-2';
+const rewardCardClass = 'flex min-w-0 flex-col rounded-lg px-1 py-1.5 min-[1500px]:py-2 text-center text-[11px] leading-tight tracking-tight min-[1500px]:text-xs min-[1500px]:leading-tight';
+// Portraits are as tall as four rows have room for. In tall windows an SOS count goes under its portrait.
+const summonPortraitClass = 'h-[clamp(2.25rem,25vh-10rem,6rem)] max-w-full object-contain';
+const sosPortraitClass = 'h-[clamp(2.25rem,25vh-10rem,4.5rem)] min-w-0 max-w-full object-contain [@media(min-height:1000px)]:h-[clamp(4rem,25vh-11.5rem,6rem)]';
+const emptyRewardCardClass = 'bg-[#17362a] text-white/80';
+
+const SOSTableView = React.memo(({ sos, sortBy }: { sos: Record<string, number>; sortBy: SOSTableSort }) => {
+  const counts = useMemo(() => Object.fromEntries(
     Object.entries(sos).map(([name, count]) => [name.replace(/\u0003/g, ''), Number(count)])
   ), [sos]);
-
-  const initialOrder = useMemo(() => sosGrid.flat(), [sosGrid]);
-  const sortedSosNames = useMemo(() => {
-    if (sortBy === 'count') {
-      return [...initialOrder].sort((a, b) => {
-        const countA = cleanSosCounts[a] || 0;
-        const countB = cleanSosCounts[b] || 0;
-        if (countA !== countB) return countB - countA;
-        return initialOrder.indexOf(a) - initialOrder.indexOf(b);
-      });
-    }
-    return initialOrder;
-  }, [cleanSosCounts, initialOrder, sortBy]);
-
+  const names = sortBy === 'count' ? [...SOS_ORDER].sort((a, b) => (counts[b] || 0) - (counts[a] || 0)) : SOS_ORDER;
 
   return (
-    <div className="flex flex-col gap-3 h-full overflow-y-auto custom-scrollbar p-2">
-      <div className="grid grid-cols-4 xl:grid-cols-8 gap-3">
-        {sortedSosNames.map(name => {
-          const count = Object.entries(sos).find(([n, _]) => n.replace(/\u0003/g, '') === name)?.[1] || 0;
-          const image = SOS_IMAGES[name] || '';
-          const cardData = SOS_DATA[name] || { type: 'Unknown', starRating: 0 };
-          const stars = cardData.starRating;
-
-          let bgClass = 'bg-blue-900/40 border-blue-500/30';
-          let typeColor = 'text-blue-100/70';
-          let nameColor = 'text-blue-100';
-
-          if (count === 0) {
-            bgClass = 'bg-black/20 border-white/5 opacity-40 grayscale';
-            typeColor = 'text-white/30';
-            nameColor = 'text-white/40';
-          } else {
-            typeColor = 'text-white/70';
-            nameColor = 'text-white';
-            if (stars === 5) {
-              bgClass = 'bg-amber-500 border-amber-300 shadow-lg hover:brightness-110';
-            } else if (stars === 4) {
-              bgClass = 'bg-purple-600 border-purple-400 shadow-lg hover:brightness-110';
-            } else if (stars === 3) {
-              bgClass = 'bg-blue-600 border-blue-400 shadow-lg hover:brightness-110';
-            } else {
-              bgClass = 'bg-blue-900 border-blue-500 shadow-lg hover:brightness-110';
-            }
-          }
-
+    <div className="h-full overflow-y-auto custom-scrollbar">
+      <div className={rewardGridClass}>
+        {names.map(name => {
+          const count = counts[name] || 0;
+          const { type, notificationType, starRating } = SOS_DATA[name];
           return (
-            <div
-              key={name}
-              className={`relative rounded-xl border p-1.5 flex flex-col gap-1 transition-all group ${bgClass}`}
-            >
-              {/* Count Bubble - Top Right of the CARD */}
-              <div className={`absolute top-[-8px] right-[-8px] px-2 py-0.5 rounded-full text-[10px] 
-              font-black tabular-nums border shadow-md z-20 transition-all ${count > 0
-                  ? 'bg-green-700 border-green-400 text-white'
-                  : 'bg-neutral-800 border-neutral-700 text-white/30'
-                }`}>
-                {count}
+            <div key={name} className={`${rewardCardClass} ${count ? `${SOS_STAR_COLORS[starRating]} text-white` : emptyRewardCardClass}`}>
+              <div className="font-bold">{notificationType ?? type}</div>
+              <div className="mt-1 flex items-center justify-center gap-1.5 min-[1500px]:mt-1.5 [@media(min-height:1000px)]:flex-col">
+                <img src={SOS_IMAGES[name]} alt="" className={`${sosPortraitClass} ${count ? '' : 'opacity-50 grayscale'}`} />
+                <b className="text-lg leading-none font-black tabular-nums min-[1500px]:text-2xl min-[1500px]:leading-none">{count}</b>
               </div>
-
-              {/* Card Type */}
-              <div className={`text-[7px] font-black uppercase tracking-widest text-center py-0.5 rounded bg-black/40 border border-white/5 ${typeColor}`}>
-                {cardData.type}
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <div className="w-full aspect-square rounded bg-black/40 border border-white/10 p-0.5 shrink-0 overflow-hidden relative group/sosimg">
-                  {image ? (
-                    <img
-                      src={image}
-                      className="w-full h-full object-contain group-hover:scale-110 transition-transform duration-500"
-                      alt={name}
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center opacity-10">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
-                    </div>
-                  )}
-
-                  {/* Star Rating Overlay */}
-                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full flex justify-center gap-0.5 px-1.5 py-0.5  bg-black/40 backdrop-blur-sm border border-white/10 z-10">
-                    {[...Array(stars)].map((_, i) => (
-                      <span key={i} className="text-[8px] leading-none text-amber-400">★</span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-auto">
-                <div className={`text-[9px] font-black leading-tight text-center flex items-center justify-center min-h-[22px] px-1 uppercase tracking-tighter rounded bg-black/40 border border-white/5 ${nameColor}`}>
-                  {name}
-                </div>
-              </div>
+              <div role="img" aria-label={`${starRating} stars`} className={`my-1 text-[11px] leading-none min-[1500px]:text-[13px] ${count ? 'text-yellow-300' : ''}`}>{'★'.repeat(starRating)}</div>
+              <div className="flex flex-1 items-center justify-center font-semibold">{name}</div>
             </div>
           );
         })}
@@ -610,60 +497,53 @@ const SOSTableView = React.memo(({ sos, sortBy }: { sos: Record<string, number>;
     </div>
   );
 });
+
+/** Suit name, its card, and behind the summons held. */
+const SUMMON_SUITS = [
+  ['Bossbot', 'bg-[#735239]', 'bg-[#3d2818]'],
+  ['Lawbot', 'bg-[#2e5db1]', 'bg-[#152f66]'],
+  ['Cashbot', 'bg-[#1f7a34]', 'bg-[#0b3f18]'],
+  ['Sellbot', 'bg-[#7d2ba6]', 'bg-[#45105f]'],
+];
+/** Key in the game's data, label, and icon. */
+const SUMMON_TYPES = [
+  ['single', 'Cog', 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8'],
+  ['building', 'Building', 'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01'],
+  ['invasion', 'Invasion', 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'],
+];
+
+function SummonIcon({ path, className }: { path: string; className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className={className}><path d={path} /></svg>;
+}
+
 const SummonsTableView = React.memo(({ summons }: { summons: any }) => {
-  const suits = ['Bossbot', 'Lawbot', 'Cashbot', 'Sellbot'];
-  const suitClasses: Record<string, { bg: string, border: string, text: string, hover: string }> = {
-    Bossbot: { bg: 'bg-[#4a3728]', border: 'border-amber-500/30', text: 'text-amber-100', hover: 'hover:brightness-110' },
-    Lawbot: { bg: 'bg-[#2e5db1]', border: 'border-blue-500/30', text: 'text-blue-100', hover: 'hover:brightness-110' },
-    Cashbot: { bg: 'bg-[#238b39]', border: 'border-green-500/30', text: 'text-green-100', hover: 'hover:brightness-110' },
-    Sellbot: { bg: 'bg-[#7b00ae]', border: 'border-purple-500/30', text: 'text-purple-100', hover: 'hover:brightness-110' },
-  };
+  const held: Record<string, any> = Object.fromEntries(Object.values<any>(summons).map(summon => [summon.name.replace(/\u0003/g, ''), summon]));
 
   return (
-    <div className="flex flex-col gap-2 h-full overflow-y-auto custom-scrollbar">
-      {suits.map(suitName => {
-        const suitCogs = cogsData.find(s => s.name === suitName)?.ranks || [];
-        const classes = suitClasses[suitName];
-        return (
-          <div key={suitName} className="grid grid-cols-4 xl:grid-cols-8 gap-2">
-            {suitCogs.map(cogRank => {
-              const summonEntry = Object.entries(summons).find(([_, s]: [string, any]) =>
-                s.name.replace(/\u0003/g, '') === cogRank.name
-              );
-              const summon = summonEntry ? (summonEntry[1] as any) : null;
-
-              return (
-                <div
-                  key={cogRank.name}
-                  className={`rounded-xl border p-2 flex flex-col gap-2 transition-all group ${summon && (summon.single || summon.building || summon.invasion)
-                    ? `${classes.bg} ${classes.border} ${classes.hover} shadow-lg`
-                    : 'bg-black/20 border-white/5 opacity-40 grayscale'
-                    }`}
-                >
-                  <div className="flex flex-col gap-1">
-                    <div className={`text-[10px] font-black truncate leading-tight text-center ${summon && (summon.single || summon.building || summon.invasion) ? classes.text : 'text-white/60'}`}>{cogRank.name}</div>
-                    <div className="w-full aspect-square rounded-lg bg-black/40 border border-white/10 p-1 shrink-0 overflow-hidden relative">
-                      <img
-                        src={`https://toonhq.org/static/assets/cogs/${cogRank.image}`}
-                        className="w-full h-full object-contain group-hover:scale-110 transition-transform duration-500"
-                        alt={cogRank.name}
-                      />
-                    </div>
+    <div className="h-full overflow-y-auto custom-scrollbar">
+      <div className={rewardGridClass}>
+        {SUMMON_SUITS.flatMap(([suit, color, heldColor]) => (cogsData.find(s => s.name === suit)?.ranks ?? []).map(({ name, image }) => {
+          const summon = held[name];
+          const any = SUMMON_TYPES.some(([type]) => summon?.[type]);
+          return (
+            <div key={name} className={`${rewardCardClass} ${any ? `${color} text-white` : emptyRewardCardClass}`}>
+              <div className="flex flex-1 items-center justify-center font-bold">{name}</div>
+              <img src={`https://toonhq.org/static/assets/cogs/${image}`} alt="" className={`${summonPortraitClass} mx-auto my-1 min-[1500px]:my-1.5 ${any ? '' : 'opacity-50 grayscale'}`} />
+              <div className="grid grid-cols-3 gap-1">
+                {SUMMON_TYPES.map(([type, label, path]) => (
+                  <div key={type} role="img" title={label} aria-label={`${label}: ${summon?.[type] ? 'yes' : 'no'}`} className={`flex justify-center rounded-md py-1 ${summon?.[type] ? `${heldColor} text-white` : any ? 'text-white/30' : 'text-white/20'}`}>
+                    <SummonIcon path={path} className="h-4 w-4 min-[1500px]:h-5 min-[1500px]:w-5" />
                   </div>
-                  <div className="flex justify-between items-center gap-1 mt-1">
-                    <SummonIcon active={!!summon?.single} type="cog" />
-                    <SummonIcon active={!!summon?.building} type="bldg" />
-                    <SummonIcon active={!!summon?.invasion} type="inv" />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        );
-      })}
+                ))}
+              </div>
+            </div>
+          );
+        }))}
+      </div>
     </div>
   );
 });
+
 const PinkSlipsGridView = React.memo(({ count }: { count: number }) => {
   const totalSlots = 200;
   const slots = Array.from({ length: totalSlots });
@@ -2277,8 +2157,8 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
 
     return (
       <section key="rewards-detail" className="flex-1 flex flex-col overflow-hidden animate-in fade-in slide-in-from-right-4 duration-300 h-full">
-        <div className="flex-1 flex gap-6 overflow-hidden pt-0 pb-0">
-          <div className="w-80 flex flex-col gap-4 shrink-0 overflow-hidden pt-2">
+        <div className="flex-1 flex gap-4 overflow-hidden pt-0 pb-0">
+          <div className="w-60 flex flex-col gap-4 shrink-0 overflow-hidden pt-2">
             <ToonHeader
               isExpanded={isExpanded}
               toonTrackerData={toonTrackerData}
@@ -2337,6 +2217,13 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                 {activeCategory !== 'analytics' && <div className="reward-heading-count">{totals[activeCategory as keyof typeof totals]}</div>}
               </div>
               <div className="flex items-center gap-2">
+                {activeCategory === 'summons' && (
+                  <div className="flex gap-5 text-sm font-bold text-white">
+                    {SUMMON_TYPES.map(([type, label, path]) => (
+                      <span key={type} className="flex items-center gap-2"><SummonIcon path={path} className="h-5 w-5" />{label}</span>
+                    ))}
+                  </div>
+                )}
                 {activeCategory === 'analytics' && (
                   <div className="relative inline-flex items-center" ref={analyticsMenuRef}>
                     <button
