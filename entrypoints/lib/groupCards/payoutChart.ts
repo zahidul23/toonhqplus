@@ -28,7 +28,7 @@ export function payoutChart(payout: Payout, need?: number): string {
   const mark = (reward: number, label: string, className = '') =>
     `<span${className} style="left:${Math.max(6, Math.min(94, at(reward))).toFixed(1)}%"><b>${num(reward)}</b>${label}</span>`;
   const marks = need === undefined
-    ? mark(low, 'low') + mark(average, 'average') + mark(high, 'high')
+    ? mark(low, 'rarely less') + mark(average, 'average') + mark(high, 'rarely more')
     : mark(from, '') + mark(need, 'needed', ' class="is-need"') + mark(from + width, '');
   return `<div class="thqp-payout" data-payout="${average},${spread}"><svg viewBox="0 0 100 44" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`
     + (need === undefined ? '' : `<span class="thqp-payout-line" style="left:${at(need).toFixed(1)}%"></span>`)
@@ -45,6 +45,8 @@ export function chanceLabel(chance: number): string {
 
 export type PayoutDepartment = 'sell' | 'cash' | 'law' | 'boss';
 export interface PayoutRun { name: string; dept: PayoutDepartment; payout: Payout }
+
+const REWARD_NAMES: Record<PayoutDepartment, string> = { sell: 'Merits', cash: 'Cogbucks', law: 'Jury Notices', boss: 'Stock Options' };
 
 const RUN_NAMES: Record<FacilityId, [dept: PayoutDepartment, full: string, shorter: string]> = {
   scrap: ['sell', 'Long Scrap Factory', 'Short Scrap Factory'],
@@ -85,5 +87,16 @@ export function averageText(runs: PayoutRun[]): string {
   return `~${least === most ? num(least) : `${num(least)}–${num(most)}`}`;
 }
 
-export const renderPayoutTip = (runs: PayoutRun[]): string =>
-  runs.map(run => `<div class="thqp-payout-run"><h3>${run.name}</h3>${payoutChart(run.payout)}</div>`).join('');
+/** One run gets a graph. Several are compared in a table, as their graphs would all look alike. */
+export function renderPayoutTip(runs: PayoutRun[]): string {
+  const reward = `${REWARD_NAMES[runs[0].dept]} per run`;
+  if (runs.length === 1) {
+    const [{ name, payout }] = runs;
+    return `<h3>${name}</h3><p><b>~${num(payout[0])}</b> ${reward}</p>${payoutChart(payout)}`;
+  }
+  const rows = runs.map(({ name, payout }) => {
+    const [low, high] = usualRange(payout);
+    return `<tr><th scope="row">${name}</th><td><b>~${num(payout[0])}</b></td><td>${num(low)}–${num(high)}</td></tr>`;
+  }).join('');
+  return `<h3>${reward}</h3><table><thead><tr><td></td><th>Average</th><th>Most runs</th></tr></thead><tbody>${rows}</tbody></table>`;
+}

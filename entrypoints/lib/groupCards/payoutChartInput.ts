@@ -17,8 +17,8 @@ function readBar(chart: Element, index: number | null) {
   const x = Number(bar.dataset.at);
   const reward = Math.round(from + x / 100 * width);
   const reading = chart.querySelector<HTMLElement>('.thqp-payout-reading')!;
-  reading.style.left = `${Math.max(18, Math.min(82, x))}%`;
-  reading.innerHTML = `<b>${reward.toLocaleString('en-US')} or more</b>${chanceLabel(chanceOf(payout, reward))} of runs`;
+  reading.style.left = `${Math.max(20, Math.min(80, x))}%`;
+  reading.innerHTML = `<b>${chanceLabel(chanceOf(payout, reward))} of runs</b>give ${reward.toLocaleString('en-US')} or more`;
 }
 
 function resetCharts(tooltip: Element) {

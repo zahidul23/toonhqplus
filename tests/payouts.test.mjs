@@ -26,7 +26,12 @@ test('rewards outside the cards use the same averages', () => {
   assert.deepEqual([0, 1, 5, 6].map(battles => payoutRun('steel', battles)).map(run => `${run.name} ${run.payout[0]}`),
     ['Short Steel Factory 871', 'Short Steel Factory, +1 Battle 997', 'Short Steel Factory, +5 Battles 1501', 'Long Steel Factory 1627']);
   assert.deepEqual([0.0001, 0.0312, 0.623, 0.995, 0.9999].map(chanceLabel), ['under 0.1%', '3.1%', '62%', '99.5%', 'over 99.9%']);
-  assert.equal(renderPayoutTip(runsInTitle('Factory')).match(/<svg/g).length, 4);
+  // One run has a graph, several are compared in a table.
+  const one = renderPayoutTip(runsInTitle('Long Scrap Factory')), several = renderPayoutTip(runsInTitle('Factory'));
+  assert.match(one, /~635<\/b> Merits per run<\/p><div class="thqp-payout".*<svg/);
+  assert.doesNotMatch(several, /<svg/);
+  assert.equal(several.match(/scope="row"/g).length, 4);
+  assert.match(several, /Long Scrap Factory<\/th><td><b>~635<\/b><\/td><td>621–649</);
 });
 
 test('info page tables have a value for every column', () => {
