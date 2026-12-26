@@ -12,7 +12,7 @@ function StarTable({ section, star, onPick }: { section: StarSection; star: numb
           {[1, 2, 3, 4].map(n => (
             <th key={n} className="w-16 p-0! text-center">
               <button type="button" onClick={() => onPick(n)} aria-label={`${n} star`} aria-pressed={n === star}
-                className={`w-full rounded-t-md py-1.5 cursor-pointer ${n === star ? 'bg-white/10 text-yellow-300' : 'hover:text-white'}`}>{n}★</button>
+                className={`w-full rounded-t-md py-1.5 cursor-pointer ${n === star ? 'bg-[#24543f] text-yellow-300' : 'hover:text-white'}`}>{n}★</button>
             </th>
           ))}
         </tr>
@@ -22,7 +22,7 @@ function StarTable({ section, star, onPick }: { section: StarSection; star: numb
           <tr key={name}>
             <td className="pr-2"><RowName name={name.replace('-', '\u2011')} note={note} /></td>
             {values.map((value, i) => (
-              <td key={i} className={`px-0! text-center ${color} ${i + 1 === star ? 'bg-white/10 font-black' : 'opacity-75'}`}>{value}</td>
+              <td key={i} className={`px-0! text-center ${color} ${i + 1 === star ? 'bg-[#24543f] font-black' : 'opacity-75'}`}>{value}</td>
             ))}
           </tr>
         ))}
@@ -51,7 +51,7 @@ export function FieldOfficePage() {
                 type="button"
                 aria-pressed={star === i + 1}
                 onClick={() => setStar(i + 1)}
-                className={`rounded-lg px-3 py-1.5 text-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${star === i + 1 ? 'bg-(--dept) text-black' : 'bg-black/45 hover:bg-black/60'}`}
+                className={`rounded-lg px-3 py-1.5 text-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white ${star === i + 1 ? 'bg-(--dept) text-black' : 'bg-[#3a2b43] hover:bg-[#2c2033]'}`}
               >
                 <span className={`block text-xs leading-4 ${star === i + 1 ? '' : 'text-yellow-300'}`} aria-label={`${i + 1} star`}>{'★'.repeat(i + 1)}</span>
                 <span className="block text-sm font-bold whitespace-nowrap">~{merits.toLocaleString()} Merits</span>

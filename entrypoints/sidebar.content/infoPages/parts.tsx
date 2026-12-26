@@ -60,7 +60,7 @@ export function Panel({ title, hint, color = 'text-(--dept)', children }: { titl
   );
 }
 
-export const tableClass = 'w-full text-left text-sm [&_tbody_tr]:border-t [&_tbody_tr]:border-white/8 [&_th]:py-1.5 [&_th]:text-xs [&_th]:font-semibold [&_thead]:text-white/65 [&_td]:py-2 [&_tr>*+*]:pl-3 [&_tbody_tr:nth-child(odd)]:bg-white/5 [&_tbody_tr:hover]:bg-white/10 [&_tr>*:first-child]:pl-3 [&_tr>*:last-child]:pr-3 tabular-nums';
+export const tableClass = 'w-full text-left text-sm [&_tbody_tr]:border-t [&_tbody_tr]:border-white/8 [&_th]:py-1.5 [&_th]:text-xs [&_th]:font-semibold [&_thead]:text-white/65 [&_td]:py-2 [&_tr>*+*]:pl-3 [&_tbody_tr:nth-child(odd)]:bg-[#143526] [&_tbody_tr:hover]:bg-[#1f4a37] [&_tr>*:first-child]:pl-3 [&_tr>*:last-child]:pr-3 tabular-nums';
 
 /** The easier version of a facility, then the harder one. */
 export const TYPE_COLORS = ['text-emerald-300', 'text-orange-300'];

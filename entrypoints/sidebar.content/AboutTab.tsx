@@ -40,8 +40,8 @@ function ChangelogVersion({ entry, latest }: { entry: ChangelogEntry; latest: bo
       </div>
       <div className="space-y-3">
         {CHANGE_GROUPS.map(({ key, title, color }) => entry[key] && (
-          <div key={key} className="border-l-2 pl-3" style={{ borderColor: color }}>
-            <div className="mb-1 text-xs font-bold" style={{ color }}>{title}</div>
+          <div key={key}>
+            <div className="mb-1.5 inline-block rounded-md px-2 py-0.5 text-xs font-bold text-black" style={{ backgroundColor: color }}>{title}</div>
             <ul className="space-y-1.5">
               {entry[key].map(change => {
                 const [, feature, text] = change.match(/^([^:]+): (.*)$/) ?? [null, null, change];
