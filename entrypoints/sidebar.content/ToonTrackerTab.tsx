@@ -164,12 +164,13 @@ function isRecentlyEarned(timestamp: number): boolean {
   return Date.now() - timestamp <= REWARD_HIGHLIGHT_MS;
 }
 
+/** `color` is behind the count, and `openColor` behind the open category. */
 const REWARD_CATEGORIES_CONFIG = [
-  { id: 'sos', label: 'SOS Cards', img: 'sos.webp' },
-  { id: 'unites', label: 'Unites', img: 'unites.webp' },
-  { id: 'summons', label: 'Cog Summons', img: 'summons.webp' },
-  { id: 'pinkslips', label: 'Pink Slips', img: 'pinkslips.webp' },
-  { id: 'remotes', label: 'Remotes', img: 'remotes.webp' }
+  { id: 'sos', label: 'SOS Cards', img: 'sos.webp', color: '#6b21a8', openColor: '#7a2fc0' },
+  { id: 'unites', label: 'Unites', img: 'unites.webp', color: '#14532d', openColor: '#1c7a41' },
+  { id: 'summons', label: 'Cog Summons', img: 'summons.webp', color: '#1e3a5f', openColor: '#2a5f9e' },
+  { id: 'pinkslips', label: 'Pink Slips', img: 'pinkslips.webp', color: '#4a3728', openColor: '#7a5a41' },
+  { id: 'remotes', label: 'Remotes', img: 'remotes.webp', color: '#991b1b', openColor: '#b32424' }
 ] as const;
 
 const REWARD_CATEGORY_STORAGE_KEY = 'toonhqplus_shtickerbook_reward_category';
@@ -2161,6 +2162,11 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
     return groups.slice(0, isExpanded ? 10 : RECENT_REWARD_LIMIT);
   }, [filteredRewardHistory, isExpanded]);
 
+  const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} leading-6 font-extrabold text-emerald-300`;
+  const panelClass = 'rounded-xl bg-[#08211d]';
+  const panelHeaderClass = `flex w-full items-center justify-between rounded-t-xl bg-[#030f0c] px-3 last:rounded-b-xl ${isExpanded ? 'py-1.5' : 'py-1'}`;
+  const panelBodyClass = isExpanded ? 'p-2.5' : 'p-1.5';
+
   if (subView === 'rewards_detail' && toonTrackerData && trackerEnabled === true) {
     const rewards = toonTrackerData.data.rewards || { pinkslips: 0, remotes: {}, sos: {}, summons: {}, unites: {} };
     const totals = {
@@ -2190,28 +2196,31 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
               startSync={startSync}
               trackerEnabled={trackerEnabled}
             />
-            <div className="flex flex-col gap-1">
-              <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 px-2 py-1">Categories</h3>
-              <div className="space-y-1">
-                {REWARD_CATEGORIES_CONFIG.map((cat) => (
-                  <button key={cat.id} onClick={() => setActiveCategory(cat.id)} className={`w-full cursor-pointer flex items-center gap-2.5 px-2.5 py-3 rounded-xl transition-all duration-200 group ${activeCategory === cat.id ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'text-white/60 hover:bg-white/5 border border-transparent'}`}>
-                    <div className={`w-8 h-8 flex items-center justify-center rounded-lg ${activeCategory === cat.id ? 'bg-emerald-500/20' : 'bg-black/20'}`}>
-                      <img src={getExtensionImageUrl(`images/${cat.img}`)} className={`w-5 h-5 object-contain ${activeCategory === cat.id ? 'opacity-100' : 'opacity-40 group-hover:opacity-100'}`} />
-                    </div>
-                    <span className="font-bold text-base">{cat.label}</span>
-                    <div className={`ml-auto px-2 py-0.5 rounded-full text-[11px] font-black transition-colors ${activeCategory === cat.id ? 'bg-emerald-400 text-emerald-900' : 'bg-white/10 text-white/40 group-hover:text-white/60'}`}>{totals[cat.id as keyof typeof totals]}</div>
-                  </button>
-                ))}
+            <div className={`shrink-0 ${panelClass}`}>
+              <div className={panelHeaderClass}>
+                <h3 className={sectionTitleClass}>Categories</h3>
+              </div>
+              <div className="flex flex-col gap-1 p-1.5">
+                {REWARD_CATEGORIES_CONFIG.map((cat) => {
+                  const isOpen = activeCategory === cat.id;
+                  return (
+                    <button key={cat.id} type="button" aria-current={isOpen || undefined} onClick={() => setActiveCategory(cat.id)} className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-white transition-colors ${isOpen ? '' : 'hover:bg-[#10462d]'}`} style={isOpen ? { backgroundColor: cat.openColor } : undefined}>
+                      <img src={getExtensionImageUrl(`images/${cat.img}`)} alt="" className="h-7 w-7 object-contain" />
+                      <span className="text-[15px] font-bold">{cat.label}</span>
+                      <span className="ml-auto min-w-10 rounded-full px-2 py-0.5 text-center text-[13px] font-extrabold tabular-nums" style={{ backgroundColor: isOpen ? '#0006' : cat.color }}>{totals[cat.id]}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <div
               onClick={() => setActiveCategory('analytics')}
-              className="flex-1 flex flex-col min-h-0 rounded-xl border bg-slate-950/45 border-sky-200/10 cursor-pointer group/rewardhistory"
+              className={`flex-1 flex flex-col min-h-0 overflow-hidden cursor-pointer group/rewardhistory ${panelClass}`}
             >
-              <div className="px-2.5 py-2 border-b border-white/5 flex items-center justify-between gap-3 shrink-0 ">
-                <div className="text-[10px] font-black uppercase tracking-widest text-sky-100/45">Recent Rewards</div>
+              <div className={`shrink-0 gap-3 ${panelHeaderClass}`}>
+                <h3 className={sectionTitleClass}>Recent Rewards</h3>
                 <div className="flex items-center gap-2">
-                  {rewardHistory.length > 0 && <div className="text-[11px] text-white/30">{`${rewardHistory.length} items`}</div>}
+                  {rewardHistory.length > 0 && <div className="text-xs font-semibold text-white/60">{`${rewardHistory.length} items`}</div>}
                   <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`transition-all ${activeCategory === 'analytics' ? 'text-emerald-400 translate-x-0 opacity-100' : 'text-white/20 opacity-0 -translate-x-2 group-hover/rewardhistory:translate-x-0 group-hover/rewardhistory:opacity-100'}`}><polyline points="9 18 15 12 9 6" /></svg>
                 </div>
               </div>
@@ -2361,11 +2370,6 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
     );
   }
 
-  const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} leading-6 font-extrabold text-emerald-300`;
-  const panelClass = 'rounded-xl bg-[#08211d]';
-  const panelHeaderClass = `flex w-full items-center justify-between rounded-t-xl bg-[#030f0c] px-3 last:rounded-b-xl ${isExpanded ? 'py-1.5' : 'py-1'}`;
-  const panelBodyClass = isExpanded ? 'p-2.5' : 'p-1.5';
-
   // In the book it tops the Rewards column, so the Cog Suits can use the full height.
   const headerInColumn = isExpanded && trackerEnabled === true && !!toonTrackerData;
   const header = (
@@ -2462,13 +2466,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                         remotes: Object.values(rewards.remotes || {}).reduce((a: number, b) => a + Object.values(b as Record<string, number>).reduce((c: number, d) => c + (d as number), 0), 0),
                         summons: Object.values(rewards.summons || {}).reduce((a: number, b: any) => a + (b.single ? 1 : 0) + (b.building ? 1 : 0) + (b.invasion ? 1 : 0), 0),
                       };
-                      const types = [
-                        { id: 'sos', label: 'SOS Cards', img: 'sos.webp', count: totals.sos, bg: '#6b21a8' },
-                        { id: 'unites', label: 'Unites', img: 'unites.webp', count: totals.unites, bg: '#14532d' },
-                        { id: 'summons', label: 'Cog Summons', img: 'summons.webp', count: totals.summons, bg: '#1e3a5f' },
-                        { id: 'pinkslips', label: 'Pink Slips', img: 'pinkslips.webp', count: totals.pinkslips, bg: '#4a3728' },
-                        { id: 'remotes', label: 'Remotes', img: 'remotes.webp', count: totals.remotes, bg: '#991b1b' }
-                      ] as const;
+                      const types = REWARD_CATEGORIES_CONFIG.map(category => ({ ...category, count: totals[category.id] }));
 
                       const handleRewardClick = (e: React.MouseEvent, category: RewardCategory) => {
                         e.stopPropagation();
@@ -2481,14 +2479,14 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                         <button key={rt.id} type="button" onClick={(e) => handleRewardClick(e, rt.id)} className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-1.5 text-white transition-colors last:rounded-b-xl hover:bg-[#10462d]">
                           <img src={getExtensionImageUrl(`images/${rt.img}`)} alt="" className="h-7 w-7 object-contain" />
                           <span className="text-[15px] font-bold">{rt.label}</span>
-                          <span className="ml-auto min-w-10 rounded-full px-2 py-0.5 text-center text-[13px] font-extrabold tabular-nums" style={{ backgroundColor: rt.bg }}>{rt.count}</span>
+                          <span className="ml-auto min-w-10 rounded-full px-2 py-0.5 text-center text-[13px] font-extrabold tabular-nums" style={{ backgroundColor: rt.color }}>{rt.count}</span>
                         </button>
                       ));
 
                       return types.map(rt => (
                         <button key={rt.id} type="button" title={rt.label} aria-label={`${rt.label}: ${rt.count}`} onClick={(e) => handleRewardClick(e, rt.id)} className="flex cursor-pointer flex-col items-center gap-1 rounded-lg bg-[#0f3a2a] px-1 py-1.5 text-white transition-colors hover:bg-[#145837]">
                           <img src={getExtensionImageUrl(`images/${rt.img}`)} alt="" className="h-7 w-7 object-contain" />
-                          <span className="w-full rounded-full py-0.5 text-center text-xs leading-none font-extrabold tabular-nums" style={{ backgroundColor: rt.bg }}>{rt.count}</span>
+                          <span className="w-full rounded-full py-0.5 text-center text-xs leading-none font-extrabold tabular-nums" style={{ backgroundColor: rt.color }}>{rt.count}</span>
                         </button>
                       ));
                     })()}
