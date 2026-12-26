@@ -81,7 +81,7 @@ function ComboRow({ combo, tooltipBelow = false }: { combo: GagCombo; tooltipBel
 
 function OilCanDamageReference() {
   return (
-    <div className="custom-scrollbar flex min-h-0 flex-col justify-center gap-3 overflow-y-auto text-sm">
+    <div className="custom-scrollbar edge-scrollbar flex min-h-0 flex-col justify-center gap-3 overflow-y-auto text-sm">
       <div className="flex items-center justify-center gap-2 text-white/65">
         <img src={staticUrl('/images/ceo-oil-can.png')} alt="" className="h-8 w-8 -rotate-[32deg] object-contain" />
         <span>HP remaining after feeding</span>
@@ -173,7 +173,7 @@ function CogHealthReference() {
             className={`w-full cursor-pointer rounded-md px-2 py-2 text-left text-sm font-bold transition ${defenseIndex === index ? 'bg-blue-500/25 text-white' : 'text-white/65 hover:bg-white/10 hover:text-white'}`}>{option.label}</button>)}
         </div>}
       </div>
-      <div className="custom-scrollbar min-h-0 overflow-y-auto">
+      <div className="custom-scrollbar edge-scrollbar min-h-0 overflow-y-auto">
         <div className="grid grid-cols-2 gap-3" aria-label="Cog health by level">
           {[0, 10].map(offset => (
             <table key={offset} className="w-full table-fixed text-center text-lg tabular-nums">
@@ -297,7 +297,7 @@ export function GagCombosPanel() {
           →
         </button>
       </div>
-      <div className="combo-reference-list custom-scrollbar mt-1 min-h-0 flex-1 overflow-y-auto py-1 pl-3 pr-1" style={{ scrollbarGutter: 'stable' }}>
+      <div className="combo-reference-list custom-scrollbar edge-scrollbar mt-1 min-h-0 flex-1 overflow-y-auto py-1">
         <div className="flex flex-col gap-1.5">
           {VALIDATED_GAG_COMBOS[level].map((combo, comboIndex) => (
             <ComboRow key={comboIndex} combo={combo} tooltipBelow={comboIndex === 0} />

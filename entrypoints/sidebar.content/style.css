@@ -512,18 +512,15 @@
   background-color: rgba(255, 255, 255, 0.25);
 }
 
-.combo-reference-list {
-  scrollbar-width: auto;
-  scrollbar-color: auto;
+/* Puts the scrollbar in a panel's 0.75rem padding, so the contents keep the panel's full width. */
+.edge-scrollbar {
+  margin-right: -0.75rem;
+  padding-right: 2px;
 }
-.combo-reference-list::-webkit-scrollbar {
-  width: 4px;
-}
-.combo-reference-list::-webkit-scrollbar-thumb {
-  border: 0;
-}
-.combo-reference-list::-webkit-scrollbar-button {
-  display: none;
+
+/* Firefox's scrollbar takes no room. */
+@supports (-moz-appearance: none) {
+  .edge-scrollbar { padding-right: 0.75rem; }
 }
 
 @media (max-width: 639px) {

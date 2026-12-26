@@ -430,7 +430,7 @@ export function AccuracyReference() {
           </button>
         ))}
       </div>
-      <div className="custom-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-1">
+      <div className="custom-scrollbar edge-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto">
         {section === 'Overview' && <OverviewSection />}
         {section === 'Lure' && <LureSection />}
         {section === 'Stuns' && <StunSection />}
