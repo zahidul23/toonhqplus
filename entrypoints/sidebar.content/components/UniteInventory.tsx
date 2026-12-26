@@ -15,12 +15,12 @@ const CORE_UNITE_TYPES: Partial<Record<UniteCategory, string[]>> = {
   Jellybeans: [100, 200, 350, 600].map(amount => `${amount} Jellybeans`),
   'Gag-Up': GAG_ORDER.map(track => `Gag-Up ${track}`),
 };
-const CATEGORY_DETAILS: Record<UniteCategory, { image: string; capacity?: number }> = {
-  'Toon-Up': { image: 'unites/pixie-dust.webp', capacity: 500 },
-  'Jellybeans': { image: 'unites/jellybean-jar.webp', capacity: 400 },
-  'Gag-Up': { image: 'unites/gag-up-all.webp', capacity: 800 },
-  'Promotions': { image: 'suits/Cashbot.png' },
-  'Cartoonival': { image: 'unites/cartoonival-token-jar.webp' },
+const CATEGORY_DETAILS: Record<UniteCategory, { image: string; color: string; capacity?: number }> = {
+  'Toon-Up': { image: 'unites/pixie-dust.webp', color: '#6d3fb0', capacity: 500 },
+  'Jellybeans': { image: 'unites/jellybean-jar.webp', color: '#b03a30', capacity: 400 },
+  'Gag-Up': { image: 'unites/gag-up-all.webp', color: '#1f62b0', capacity: 800 },
+  'Promotions': { image: 'suits/Cashbot.png', color: '#566272' },
+  'Cartoonival': { image: 'unites/cartoonival-token-jar.webp', color: '#0e7c86' },
 };
 
 function cleanName(name: string) {
@@ -95,14 +95,14 @@ const UniteSection = React.memo(({ category, items, getImageUrl, fullWidth = fal
   const total = items.reduce((sum, item) => sum + item.count, 0);
 
   return (
-    <section className={`unite-section${fullWidth ? ' unite-section-full-width' : ''}`} aria-label={`${category} Unites`}>
+    <section className={`unite-section${fullWidth ? ' unite-section-full-width' : ''}`} aria-label={`${category} Unites`} style={{ '--unite-color': details.color } as React.CSSProperties}>
       <header className="unite-section-heading" data-empty={total === 0 || undefined}>
         <img src={getImageUrl(`images/${details.image}`)} alt="" className="unite-category-icon" />
         <div className="min-w-0 flex-1">
-          <h4 className="reward-heading">{category}</h4>
+          <h4 className="truncate text-lg font-extrabold text-white">{category}</h4>
         </div>
         <span className="unite-section-total" aria-label={`${total}${details.capacity ? ` of ${details.capacity}` : ''} ${category} Unites total`}>
-          {total}{details.capacity && <span className="text-[11px] font-bold text-emerald-100/50">/{details.capacity}</span>}
+          {total}{details.capacity && <span>/{details.capacity}</span>}
         </span>
       </header>
       {items.length > 0 ? <ul className="unite-items">

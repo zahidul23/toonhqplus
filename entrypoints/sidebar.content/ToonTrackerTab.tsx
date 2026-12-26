@@ -145,8 +145,8 @@ const RewardHistoryGroup = React.memo(({ group }: { group: RewardGroup }) => {
   }, [group.timestamp, isRecent]);
 
   return (
-    <div className={`relative overflow-hidden px-3 py-2 transition-colors ${isRecent ? 'tracker-reward-recent' : 'hover:bg-white/[0.02]'}`}>
-      <div className="flex justify-between items-start gap-3">
+    <div className={`relative overflow-hidden px-2.5 py-2 transition-colors ${isRecent ? 'tracker-reward-recent' : 'hover:bg-white/[0.02]'}`}>
+      <div className="flex justify-between items-start gap-2">
         <div className="flex flex-col gap-1 flex-1 min-w-0 py-0.5">
           {group.entries.map((entry, i) => (
             <RewardMessage key={i} entry={entry} />
@@ -462,7 +462,7 @@ const SOS_ORDER = [
 const SOS_STAR_COLORS: Record<number, string> = { 5: 'bg-[#a86800]', 4: 'bg-[#6d3fb0]', 3: 'bg-[#1f62b0]' };
 
 // The book fits its contents, so the wide columns keep it open as far as there is room.
-const rewardGridClass = 'grid grid-cols-[repeat(4,minmax(0,11rem))] gap-1.5 xl:grid-cols-[repeat(8,minmax(0,11rem))] min-[1500px]:gap-2';
+const rewardGridClass = 'grid grid-cols-[repeat(4,minmax(0,11rem))] gap-1.5 xl:grid-cols-[repeat(8,minmax(0,11rem))]';
 const rewardCardClass = 'flex min-w-0 flex-col rounded-lg px-1 py-1.5 min-[1500px]:py-2 text-center text-[11px] leading-tight tracking-tight min-[1500px]:text-xs min-[1500px]:leading-tight';
 // Portraits are as tall as four rows have room for. In tall windows an SOS count goes under its portrait.
 const summonPortraitClass = 'h-[clamp(2.25rem,25vh-10rem,6rem)] max-w-full object-contain';
@@ -2157,8 +2157,8 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
 
     return (
       <section key="rewards-detail" className="flex-1 flex flex-col overflow-hidden animate-in fade-in slide-in-from-right-4 duration-300 h-full">
-        <div className="flex-1 flex gap-4 overflow-hidden pt-0 pb-0">
-          <div className="w-60 flex flex-col gap-4 shrink-0 overflow-hidden pt-2">
+        <div className="flex-1 flex gap-2.5 overflow-hidden pt-0 pb-0">
+          <div className="w-[17rem] flex flex-col gap-4 shrink-0 overflow-hidden pt-2">
             <ToonHeader
               isExpanded={isExpanded}
               toonTrackerData={toonTrackerData}
@@ -2178,7 +2178,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
               <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 px-2 py-1">Categories</h3>
               <div className="space-y-1">
                 {REWARD_CATEGORIES_CONFIG.map((cat) => (
-                  <button key={cat.id} onClick={() => setActiveCategory(cat.id)} className={`w-full cursor-pointer flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeCategory === cat.id ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'text-white/60 hover:bg-white/5 border border-transparent'}`}>
+                  <button key={cat.id} onClick={() => setActiveCategory(cat.id)} className={`w-full cursor-pointer flex items-center gap-2.5 px-2.5 py-3 rounded-xl transition-all duration-200 group ${activeCategory === cat.id ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'text-white/60 hover:bg-white/5 border border-transparent'}`}>
                     <div className={`w-8 h-8 flex items-center justify-center rounded-lg ${activeCategory === cat.id ? 'bg-emerald-500/20' : 'bg-black/20'}`}>
                       <img src={getExtensionImageUrl(`images/${cat.img}`)} className={`w-5 h-5 object-contain ${activeCategory === cat.id ? 'opacity-100' : 'opacity-40 group-hover:opacity-100'}`} />
                     </div>
@@ -2192,7 +2192,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
               onClick={() => setActiveCategory('analytics')}
               className="flex-1 flex flex-col min-h-0 rounded-xl border bg-slate-950/45 border-sky-200/10 cursor-pointer group/rewardhistory"
             >
-              <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between gap-3 shrink-0 ">
+              <div className="px-2.5 py-2 border-b border-white/5 flex items-center justify-between gap-3 shrink-0 ">
                 <div className="text-[10px] font-black uppercase tracking-widest text-sky-100/45">Recent Rewards</div>
                 <div className="flex items-center gap-2">
                   {rewardHistory.length > 0 && <div className="text-[11px] text-white/30">{`${rewardHistory.length} items`}</div>}
@@ -2211,7 +2211,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
             </div>
           </div>
           <div className="flex-1 flex flex-col min-w-0 bg-slate-950/40 rounded-2xl border border-white/5 overflow-hidden shadow-2xl">
-            <div className="reward-page-header px-6 py-3 border-b border-white/10 flex justify-between items-center bg-white/[0.02]">
+            <div className="reward-page-header px-4 py-3 border-b border-white/10 flex justify-between items-center bg-white/[0.02]">
               <div className="flex items-center gap-3">
                 <h3 className="reward-heading">{activeCategory === 'analytics' ? 'Rewards Stats' : REWARD_CATEGORIES_CONFIG.find(c => c.id === activeCategory)?.label}</h3>
                 {activeCategory !== 'analytics' && <div className="reward-heading-count">{totals[activeCategory as keyof typeof totals]}</div>}
@@ -2309,7 +2309,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                 {initialSubView === 'main' && <button onClick={() => setSubView('main')} className="px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 text-[10px] font-black uppercase tracking-widest text-white/60 transition-colors border border-white/5">Back to Dashboard</button>}
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto custom-scrollbar p-4">
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-2.5">
               {activeCategory === 'analytics' && (
                 <div className="flex flex-col gap-4 animate-in fade-in duration-500">
                   <div className="w-full max-w-4xl mx-auto h-[23rem] shrink-0">
