@@ -1,0 +1,42 @@
+/* The Drawer style's promotion tooltip. Its colors are the card's: see the data-thqp-dept rules in drawer.css.
+   Each section has its own background, like the CEO and CJ tooltips: header, promotion, this run, runs needed. */
+.tcl-tip { --hero: var(--dept); --hero-ink: #fff; --band: color-mix(in srgb, var(--dept) 16%, var(--card)); }
+.tcl-tip[data-thqp-colors="dark"] { --hero: color-mix(in srgb, #000 45%, var(--card)); --hero-ink: var(--dept); --band: color-mix(in srgb, #000 20%, var(--card)); }
+.tcl-tip { position: relative; box-sizing: border-box; width: 296px; color: var(--ink); font: 400 13px/18px Roboto, sans-serif; text-align: left; font-variant-numeric: tabular-nums; filter: drop-shadow(0 5px 12px rgba(0, 0, 0, .4)); }
+.tcl-tip * { box-sizing: border-box; }
+.tcl-tip b { font-weight: 700; color: var(--ink); }
+.tcl-tip > * { padding: 9px 14px 11px; background: var(--card); }
+.tcl-tip > :nth-child(even) { background: var(--band); }
+.tcl-tip > :first-child { border-radius: 12px 12px 0 0; background: var(--hero); }
+.tcl-tip > :last-child { border-radius: 0 0 12px 12px; }
+.tcl-tip-top { display: flex; align-items: center; gap: 10px; }
+.tcl-tip-top img { width: 38px; height: 38px; flex: none; object-fit: contain; }
+.tcl-tip-top > div { min-width: 0; }
+.tcl-tip h3 { margin: 0; font: 400 20px/23px "ToonHQ Impress", Roboto, sans-serif; color: var(--hero-ink); white-space: nowrap; }
+.tcl-tip-top span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; color: #fff; opacity: .85; }
+.tcl-tip h4 { margin: 0; font: 700 13px/18px Roboto, sans-serif; color: var(--dept); }
+
+.tcl-tip-bar { display: flex; margin-top: 4px; height: 18px; overflow: hidden; border-radius: 9px; background: var(--track, #d3dcd5); }
+.tcl-tip-bar i { flex: none; overflow: hidden; font: 700 11px/18px Roboto, sans-serif; text-align: center; color: var(--ink); }
+.tcl-tip-bar i + i { box-shadow: inset 2px 0 0 var(--card); }
+.tcl-tip-bar .is-have { background: var(--dept); }
+.tcl-tip-bar .is-next { background: color-mix(in srgb, var(--dept) 55%, var(--card)); }
+.tcl-tip-bar .is-later { background: color-mix(in srgb, var(--dept) 30%, var(--card)); color: var(--ink); }
+.tcl-tip-ends, .tcl-tip-row { display: flex; justify-content: space-between; gap: 10px; color: var(--soft); }
+.tcl-tip-ends { align-items: baseline; margin-top: 5px; font-size: 12px; }
+.tcl-tip-ends b { font-size: 15px; }
+.tcl-tip-row { line-height: 20px; }
+.tcl-tip p { margin: 4px 0 0; font: inherit; line-height: 16px; color: var(--soft); }
+
+.tcl-tip .is-here { background: var(--card); }
+.tcl-tip .is-here > * { font-weight: 700; color: var(--dept); }
+.tcl-tip-row.is-here { margin: 0 -6px; padding: 0 6px; border-radius: 5px; }
+.tcl-tip-row.is-group { margin-top: 5px; }
+.tcl-tip-offices { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 -6px; }
+.tcl-tip-office { padding: 1px 0 2px; border-radius: 5px; text-align: center; font-size: 12px; line-height: 16px; color: var(--soft); }
+.tcl-tip-office b { display: block; font-size: 13px; }
+
+/* The arrow, level with the title. */
+.tcl-tip::before { content: ""; position: absolute; padding: 0; top: var(--toonhq-plus-arrow-top, 30px); right: calc(100% - 1px); border: 8px solid transparent; border-left-width: 0; border-right-color: var(--hero); transform: translateY(-50%); }
+[data-placement="left"] > .tcl-tip::before { right: auto; left: calc(100% - 1px); border-width: 8px 0 8px 8px; border-color: transparent transparent transparent var(--hero); }
+[data-placement="none"] > .tcl-tip::before { display: none; }

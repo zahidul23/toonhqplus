@@ -12,6 +12,8 @@ export const changelog: ChangelogEntry[] = [
     version: '1.4.0',
     date: 'Dec 26, 2026',
     new: [
+      'Group Cards: Drawer style for groups and invasions, with settings to customize it',
+      'Group Cards: Hover a card to see your promotion progress and the runs you need',
       'Rewards: See average amounts with a graph of how much they vary, on info pages, groups and recommended runs',
     ],
     improved: [

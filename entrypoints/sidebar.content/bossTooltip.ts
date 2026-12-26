@@ -184,6 +184,8 @@ export const BOSS_TOOLTIP_CSS = `
       left: 100%;
       border-color: transparent transparent transparent var(--boss-hero);
     }
+    /* Above or below the anchor, where there is no room beside it. */
+    .toonhq-plus-boss-tip--floating[data-placement="none"]::before { display: none; }
     .toonhq-plus-boss-tip__hero {
       display: flex;
       align-items: baseline;

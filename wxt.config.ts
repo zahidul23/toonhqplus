@@ -31,7 +31,7 @@ export default defineConfig({
 
     web_accessible_resources: [
       {
-        resources: ['vue-logger.js', 'native-bridge.js', 'images/*.webp', 'images/*.png', 'fonts/MinnieFont.woff', 'fonts/Roboto-Bold-latin.woff2'],
+        resources: ['vue-logger.js', 'native-bridge.js', 'group-cards.js', 'images/*.webp', 'images/*.png', 'fonts/MinnieFont.woff', 'fonts/Roboto-Bold-latin.woff2', 'fonts/ImpressBT-latin.woff2'],
         matches: ['*://*.toonhq.org/*', '*://toonhq.org/*'],
       },
     ],
