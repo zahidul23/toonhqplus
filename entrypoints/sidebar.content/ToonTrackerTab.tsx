@@ -348,7 +348,7 @@ const ToonHeader = React.memo(({
           aria-expanded={isDropdownOpen}
           onMouseDown={toggleDropdown}
           onClick={(e) => { if (e.detail === 0) toggleDropdown(e); /* from the keyboard */ }}
-          className={`flex w-full min-w-0 cursor-pointer h-14 items-center gap-2.5 rounded-xl border px-1.5 text-left text-white transition-colors hover:border-[#2b7a55] hover:bg-[#145837] ${isDropdownOpen ? 'border-[#2b7a55] bg-[#145837]' : 'border-[#174f38] bg-[#08211d]'}`}
+          className={`flex w-full min-w-0 cursor-pointer h-14 items-center gap-2.5 rounded-xl px-2 text-left text-white transition-colors hover:bg-[#145837] ${isDropdownOpen ? 'bg-[#145837]' : 'bg-[#08211d]'}`}
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0c3622]">
             {toon ? (
