@@ -179,13 +179,13 @@ export function GroupCardSettings() {
         <Toggle id="group-cards-district" label="Show Districts" on={settings.district} onChange={district => update({ district })} />
       )}
 
-      {supports('hideSetPlaces') && (
+      {supports('setPlaces') && (
         <Toggle
           id="group-cards-set-places"
-          label="Hide Set Locations"
+          label="Show Set Locations"
           description="For bosses, facilities, racing and golf."
-          on={settings.hideSetPlaces}
-          onChange={hideSetPlaces => update({ hideSetPlaces })}
+          on={settings.setPlaces}
+          onChange={setPlaces => update({ setPlaces })}
         />
       )}
 

@@ -9,7 +9,7 @@ export const GROUP_CARDS_TOONS_EVENT = 'toonhqplus-group-cards-saved-toons';
 export const GROUP_CARDS_PROGRESS_EVENT = 'toonhqplus-group-cards-progress';
 
 /** Settings a style can support. The Settings tab only shows the ones it lists. */
-export type GroupCardOption = 'colors' | 'rewards' | 'district' | 'hideSetPlaces' | 'tight';
+export type GroupCardOption = 'colors' | 'rewards' | 'district' | 'setPlaces' | 'tight';
 
 export const GROUP_CARD_STYLES = [
   { id: 'toonhq', name: 'ToonHQ', description: 'The original cards.', options: [] },
@@ -17,7 +17,7 @@ export const GROUP_CARD_STYLES = [
     id: 'drawer',
     name: 'Drawer',
     description: 'Compact cards with a slide-out member list. Restyles invasions too.',
-    options: ['colors', 'rewards', 'district', 'hideSetPlaces', 'tight'],
+    options: ['colors', 'rewards', 'district', 'setPlaces', 'tight'],
   },
 ] as const satisfies readonly { id: string; name: string; description: string; options: readonly GroupCardOption[] }[];
 
@@ -50,13 +50,13 @@ export interface GroupCardSettings {
   rewards: GroupCardRewards;
   /** Show each group's district. */
   district: boolean;
-  /** Leave out the location of groups that are always in the same place, such as a VP. */
-  hideSetPlaces: boolean;
+  /** Show the location of groups that are always in the same place, such as a VP. */
+  setPlaces: boolean;
   /** 0 (roomy) to 100 (tight). */
   tight: number;
 }
 
-export const DEFAULT_GROUP_CARD_SETTINGS: GroupCardSettings = { style: 'toonhq', colors: 'white', rewards: 'runs', district: true, hideSetPlaces: false, tight: 50 };
+export const DEFAULT_GROUP_CARD_SETTINGS: GroupCardSettings = { style: 'toonhq', colors: 'auto', rewards: 'runs', district: true, setPlaces: false, tight: 50 };
 
 /** What the page script is told: the settings, plus what only the extension knows. */
 export interface GroupCardConfig extends GroupCardSettings {
@@ -71,13 +71,13 @@ export interface GroupCardConfig extends GroupCardSettings {
 /** Fills in anything missing or no longer valid, such as a style that was removed. */
 export function normalizeGroupCardSettings(value: unknown): GroupCardSettings {
   const saved = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof GroupCardSettings, unknown>>;
-  const { style, colors, rewards, district, hideSetPlaces, tight } = DEFAULT_GROUP_CARD_SETTINGS;
+  const { style, colors, rewards, district, setPlaces, tight } = DEFAULT_GROUP_CARD_SETTINGS;
   return {
     style: GROUP_CARD_STYLES.find(({ id }) => id === saved.style)?.id ?? style,
     colors: GROUP_CARD_COLORS.find(({ id }) => id === saved.colors)?.id ?? colors,
     rewards: GROUP_CARD_REWARDS.find(({ id }) => id === saved.rewards)?.id ?? rewards,
     district: typeof saved.district === 'boolean' ? saved.district : district,
-    hideSetPlaces: typeof saved.hideSetPlaces === 'boolean' ? saved.hideSetPlaces : hideSetPlaces,
+    setPlaces: typeof saved.setPlaces === 'boolean' ? saved.setPlaces : setPlaces,
     tight: typeof saved.tight === 'number' && Number.isFinite(saved.tight) ? Math.max(0, Math.min(100, saved.tight)) : tight,
   };
 }

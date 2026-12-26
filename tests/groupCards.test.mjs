@@ -26,9 +26,9 @@ const member = (id, extra = {}) => ({ toon: { id, name: `Toon ${id}`, laff: 100 
 test('group cards default to ToonHQ and repair saved settings', () => {
   assert.equal(DEFAULT_GROUP_CARD_SETTINGS.style, 'toonhq');
   assert.deepEqual(normalizeGroupCardSettings(undefined), DEFAULT_GROUP_CARD_SETTINGS);
-  assert.deepEqual(normalizeGroupCardSettings({ style: 'removed', colors: 'pink', rewards: 'pie', district: 'no', hideSetPlaces: 1, tight: 900 }),
+  assert.deepEqual(normalizeGroupCardSettings({ style: 'removed', colors: 'pink', rewards: 'pie', district: 'no', setPlaces: 1, tight: 900 }),
     { ...DEFAULT_GROUP_CARD_SETTINGS, tight: 100 });
-  const saved = { style: 'drawer', colors: 'auto', rewards: 'ring', district: false, hideSetPlaces: true, tight: 0 };
+  const saved = { style: 'drawer', colors: 'auto', rewards: 'ring', district: false, setPlaces: true, tight: 0 };
   assert.deepEqual(normalizeGroupCardSettings(saved), saved);
   assert.equal(normalizeGroupCardSettings({ rewards: 'off' }).rewards, 'off');
   assert.equal(normalizeGroupCardSettings({ rewards: 'side' }).rewards, 'runs');

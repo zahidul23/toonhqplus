@@ -51,7 +51,7 @@ export function createGroupCardEngine(styles: Record<string, GroupCardStyle>) {
     model.justJoined = joined.id === group.id && Date.now() - joined.at < 1200;
     if (!config!.tiers || config!.rewards === 'off') model.promotion = null;
     if (!config!.district) model.district = '';
-    if (config!.hideSetPlaces && model.placeIsSet) model.place = '';
+    if (!config!.setPlaces && model.placeIsSet) model.place = '';
     if (!config!.indicators) model.speedChatOnly = false;
     return model;
   }
