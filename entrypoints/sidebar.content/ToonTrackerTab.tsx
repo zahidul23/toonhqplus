@@ -256,7 +256,7 @@ interface ToonHeaderProps {
 }
 
 /** Shrinks a name to fit one line, or two smaller lines if it would get too small. */
-function FitName({ name, sizes, className = '' }: { name: string; sizes: number[]; className?: string }) {
+function FitName({ name, sizes, className = '', title = name }: { name: string; sizes: number[]; className?: string; title?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   React.useLayoutEffect(() => {
     const el = ref.current!;
@@ -282,10 +282,11 @@ function FitName({ name, sizes, className = '' }: { name: string; sizes: number[
     observer.observe(el);
     return () => observer.disconnect();
   }, [name, sizes]);
-  return <span ref={ref} title={name} className={`line-clamp-2 leading-[1.1] wrap-break-word ${className}`}>{name}</span>;
+  return <span ref={ref} title={title} className={`line-clamp-2 leading-[1.1] wrap-break-word ${className}`}>{name}</span>;
 }
 const SELECTOR_NAME_SIZES = [16, 15, 14, 13, 12];
 const LIST_NAME_SIZES = [13, 12, 11.5];
+const CONDENSED_TASK_SIZES = [12, 11.5, 11, 10.5];
 const CONDENSED_SUIT_NAME_SIZES = [12, 11.5, 11, 10.5];
 
 const ToonHeader = React.memo(({
@@ -345,7 +346,7 @@ const ToonHeader = React.memo(({
           aria-expanded={isDropdownOpen}
           onMouseDown={toggleDropdown}
           onClick={(e) => { if (e.detail === 0) toggleDropdown(e); /* from the keyboard */ }}
-          className={`flex w-full min-w-0 cursor-pointer h-14 items-center gap-2.5 rounded-xl border px-1.5 text-left text-white transition-colors hover:border-[#34d399] hover:bg-[#145837] ${isDropdownOpen ? 'border-[#34d399] bg-[#145837]' : 'border-[#2b7a55] bg-[#08211d]'}`}
+          className={`flex w-full min-w-0 cursor-pointer h-14 items-center gap-2.5 rounded-xl border px-1.5 text-left text-white transition-colors hover:border-[#2b7a55] hover:bg-[#145837] ${isDropdownOpen ? 'border-[#2b7a55] bg-[#145837]' : 'border-[#174f38] bg-[#08211d]'}`}
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0c3622]">
             {toon ? (
@@ -368,7 +369,7 @@ const ToonHeader = React.memo(({
         </button>
 
         {isDropdownOpen && (
-          <div className="absolute top-full left-0 right-0 mt-1 bg-[#08211d] border border-[#2b7a55] rounded-xl shadow-2xl z-[150] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="absolute top-full left-0 right-0 mt-1 bg-[#08211d] border border-[#174f38] rounded-xl shadow-2xl z-[150] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="max-h-[300px] overflow-y-auto custom-scrollbar p-1">
               {activeInstances.length > 0 ? (
                 <div className="mb-2">
@@ -1550,7 +1551,7 @@ const ToonsListView = React.memo(({ savedToons, activeInstances, selectToon, rem
             onClick={() => {
             selectToon(toon.id);
             window.dispatchEvent(new CustomEvent('toonhqplus-open-shtickerbook', { detail: { tab: 'toon_tracker' } }));
-          }} className={`relative ml-1.5 grid grid-cols-[minmax(0,3fr)_minmax(280px,4fr)_minmax(0,3fr)_auto] items-stretch gap-0 bg-slate-950/40 rounded-xl border px-3 py-4 hover:bg-white/5 cursor-grab active:cursor-grabbing transition-all duration-200 shadow-lg group ${draggedToonId === String(toon.id) ? 'scale-[0.97] border-emerald-400/30 opacity-20 shadow-none' : 'border-white/5 opacity-100'}`}>
+          }} className={`relative ml-1.5 grid grid-cols-[20.5rem_minmax(0,1fr)_auto] xl:grid-cols-[minmax(20.5rem,3fr)_minmax(0,4fr)_minmax(0,3fr)_auto] items-stretch gap-0 bg-slate-950/40 rounded-xl border px-3 py-4 hover:bg-white/5 cursor-grab active:cursor-grabbing transition-all duration-200 shadow-lg group ${draggedToonId === String(toon.id) ? 'scale-[0.97] border-emerald-400/30 opacity-20 shadow-none' : 'border-white/5 opacity-100'}`}>
 
             <button
               type="button"
@@ -1612,33 +1613,26 @@ const ToonsListView = React.memo(({ savedToons, activeInstances, selectToon, rem
 
             <ToonSuitsView cogsuits={data?.data?.cogsuits} condensed />
 
-            <div className="flex min-w-0 flex-col gap-1.5 border-l border-white/10 pl-4 h-full min-h-[90px] justify-center">
-              {data?.data?.tasks && data.data.tasks.length > 0 ? (
-                <>
-                  {data.data.tasks.slice(0, 4).map((task: any, i: number) => {
-                    const progress = (task.objective.progress.current / task.objective.progress.target) * 100;
-                    return (
-                      <div key={i} className="flex flex-col gap-1">
-                        <div className="flex justify-between items-center gap-2">
-                          <div className="text-[10px] font-bold text-white/70 truncate" title={task.objective.text}>{task.objective.text}</div>
-                          <div className={`text-[9px] font-black uppercase tracking-wider shrink-0 ${task.objective.progress.text === "Complete" ? 'text-green-400' : 'text-emerald-400/70'}`}>{task.objective.progress.text}</div>
-                        </div>
-                        <div className="h-1.5 w-full bg-black/40 rounded-full overflow-hidden border border-white/5">
-                          <div className={`h-full rounded-full transition-all duration-700 ${task.objective.progress.text === "Complete" ? 'bg-green-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, progress)}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {data.data.tasks.length > 4 && (
-                    <div className="text-[9px] font-black text-white/30 uppercase tracking-[0.2em] pt-0.5">+{data.data.tasks.length - 4} more tasks</div>
-                  )}
-                </>
-              ) : (
-                <div className="text-[11px] font-black text-white/20 uppercase tracking-widest">No ToonTasks</div>
-              )}
+            {/* The ToonTasks go under the rest when there isn't room beside it. */}
+            <div className="col-span-2 row-start-2 mt-3 grid min-w-0 grid-cols-2 content-center gap-1 border-t border-white/10 pt-3 xl:col-span-1 xl:row-start-auto xl:mt-0 xl:grid-cols-1 xl:border-t-0 xl:border-l xl:pt-0 xl:pl-4">
+              {data?.data?.tasks?.length ? data.data.tasks.map(({ objective: { text, where, progress } }: any, i: number) => {
+                const complete = progress.text === 'Complete';
+                const title = where ? `${text} (${where})` : text;
+                return (
+                  <div key={i} title={title} className={`flex flex-col justify-center rounded-md px-2 py-1 ${complete ? 'bg-[#91e2af] text-[#064e3b]' : 'bg-[#f3e6c8] text-[#4a3728]'}`}>
+                    <div className="flex items-center gap-2 text-[11px] leading-[1.1] font-bold">
+                      <FitName name={text} title={title} sizes={CONDENSED_TASK_SIZES} className="min-w-0 flex-1 font-extrabold" />
+                      <span className="shrink-0 tabular-nums">{complete || !progress.target ? progress.text : `${progress.current.toLocaleString()} / ${progress.target.toLocaleString()}`}</span>
+                    </div>
+                    <div className="mt-1 h-1 shrink-0 overflow-hidden rounded-full bg-black/15">
+                      <div className="h-full rounded-full bg-[#15803d] transition-all duration-700" style={{ width: `${complete ? 100 : Math.min(100, progress.current / progress.target * 100 || 0)}%` }} />
+                    </div>
+                  </div>
+                );
+              }) : <div className="col-span-full text-center text-xs font-bold text-white/60">No Active Tasks</div>}
             </div>
 
-            <div className="flex shrink-0 items-center pl-3">
+            <div className="col-start-3 row-span-2 row-start-1 flex shrink-0 items-center pl-3 xl:col-start-4 xl:row-span-1">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="text-white/20 group-hover:text-white/60 transition-colors group-hover:translate-x-1"><path d="m9 18 6-6-6-6" /></svg>
             </div>
           </div>
@@ -2364,7 +2358,10 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
     );
   }
 
-  const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} font-extrabold text-white`;
+  const sectionTitleClass = `${isExpanded ? 'text-base' : 'text-[15px]'} leading-6 font-extrabold text-emerald-300`;
+  const panelClass = 'rounded-xl bg-[#08211d]';
+  const panelHeaderClass = `flex w-full items-center justify-between rounded-t-xl bg-[#030f0c] px-3 last:rounded-b-xl ${isExpanded ? 'py-1.5' : 'py-1'}`;
+  const panelBodyClass = isExpanded ? 'p-2.5' : 'p-1.5';
 
   // In the book it tops the Rewards column, so the Cog Suits can use the full height.
   const headerInColumn = isExpanded && trackerEnabled === true && !!toonTrackerData;
@@ -2410,8 +2407,9 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
             <div className={`flex flex-col ${isExpanded ? 'gap-2.5' : 'gap-4'}`}>
               {headerInColumn && header}
               <div
-                className={isExpanded ? 'flex h-full flex-col gap-1.5' : 'space-y-1.5'}
+                className={isExpanded ? 'flex h-full flex-col gap-2.5' : 'space-y-1.5'}
               >
+                <div className={panelClass}>
                 <div
                   role={isExpanded ? undefined : 'button'}
                   tabIndex={isExpanded ? undefined : 0}
@@ -2426,7 +2424,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                     event.stopPropagation();
                     toggleSection('rewards');
                   }}
-                  className={`w-full flex items-center px-2 py-1 group ${isExpanded ? '' : 'cursor-pointer'}`}
+                  className={`${panelHeaderClass} ${isExpanded ? '' : 'cursor-pointer'}`}
                 >
                   <h4 className={sectionTitleClass}>Rewards</h4>
                   <div className="ml-auto flex items-center gap-2">
@@ -2451,7 +2449,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                   </div>
                 </div>
                 {toonTrackerData.data.rewards && (
-                  <div className={isExpanded ? 'flex flex-col gap-1' : 'grid grid-cols-5 gap-1'}>
+                  <div className={isExpanded ? 'divide-y divide-white/8' : 'grid grid-cols-5 gap-1 p-1.5'}>
                     {(() => {
                       const rewards = toonTrackerData.data.rewards!;
                       const totals = {
@@ -2477,7 +2475,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                       };
 
                       if (isExpanded) return types.map(rt => (
-                        <button key={rt.id} type="button" onClick={(e) => handleRewardClick(e, rt.id)} className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg bg-[#08211d] px-2.5 py-1.5 text-white transition-colors hover:bg-[#145837]">
+                        <button key={rt.id} type="button" onClick={(e) => handleRewardClick(e, rt.id)} className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-1.5 text-white transition-colors last:rounded-b-xl hover:bg-[#10462d]">
                           <img src={getExtensionImageUrl(`images/${rt.img}`)} alt="" className="h-7 w-7 object-contain" />
                           <span className="text-[15px] font-bold">{rt.label}</span>
                           <span className="ml-auto min-w-10 rounded-full px-2 py-0.5 text-center text-[13px] font-extrabold tabular-nums" style={{ backgroundColor: rt.bg }}>{rt.count}</span>
@@ -2485,7 +2483,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                       ));
 
                       return types.map(rt => (
-                        <button key={rt.id} type="button" title={rt.label} aria-label={`${rt.label}: ${rt.count}`} onClick={(e) => handleRewardClick(e, rt.id)} className="flex cursor-pointer flex-col items-center gap-1 rounded-lg bg-[#08211d] px-1 py-1.5 text-white transition-colors hover:bg-[#145837]">
+                        <button key={rt.id} type="button" title={rt.label} aria-label={`${rt.label}: ${rt.count}`} onClick={(e) => handleRewardClick(e, rt.id)} className="flex cursor-pointer flex-col items-center gap-1 rounded-lg bg-[#0f3a2a] px-1 py-1.5 text-white transition-colors hover:bg-[#145837]">
                           <img src={getExtensionImageUrl(`images/${rt.img}`)} alt="" className="h-7 w-7 object-contain" />
                           <span className="w-full rounded-full py-0.5 text-center text-xs leading-none font-extrabold tabular-nums" style={{ backgroundColor: rt.bg }}>{rt.count}</span>
                         </button>
@@ -2493,11 +2491,12 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                     })()}
                   </div>
                 )}
+                </div>
                 {(expandedSections.rewards || isExpanded) && (
-                  <div className={`animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'relative mt-1 min-h-44 flex-1' : ''}`}>
-                    <div className={`overflow-hidden rounded-xl bg-[#08211d] ${isExpanded ? 'absolute inset-0 flex flex-col' : ''}`}>
-                      <div className="px-3 py-2 bg-white/[0.04] border-b border-white/5 flex items-center justify-between gap-3">
-                        <div className="text-[13px] font-bold text-white">Recent Rewards</div>
+                  <div className={`animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'relative min-h-44 flex-1' : ''}`}>
+                    <div className={`overflow-hidden ${panelClass} ${isExpanded ? 'absolute inset-0 flex flex-col' : ''}`}>
+                      <div className={panelHeaderClass}>
+                        <h4 className={sectionTitleClass}>Recent Rewards</h4>
                         {allGroups.length > 5 && (
                           <button
                             onClick={(e) => {
@@ -2506,7 +2505,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                                 detail: { tab: 'reward_details' }
                               }));
                             }}
-                            className="text-xs font-bold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
+                            className="text-xs font-bold text-emerald-300 hover:text-white transition-colors cursor-pointer"
                           >
                             Show All
                           </button>
@@ -2525,28 +2524,30 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
               </div>
 
             </div>
-            <div className={isExpanded ? "flex min-w-0 flex-col gap-3" : "contents"}>
-              <div className="space-y-1.5">
-                <button onClick={() => !isExpanded && toggleSection('suits')} className={`w-full flex items-center justify-between px-2 py-1 group ${isExpanded ? 'cursor-default' : 'cursor-pointer'}`}>
+            <div className={isExpanded ? "flex min-w-0 flex-col gap-2.5" : "contents"}>
+              <div className={panelClass}>
+                <button onClick={() => !isExpanded && toggleSection('suits')} className={`${panelHeaderClass} ${isExpanded ? 'cursor-default' : 'cursor-pointer'}`}>
                   <h4 className={sectionTitleClass}>Cog Suits</h4>
                   {!isExpanded && <Chevron open={expandedSections.suits} />}
                 </button>
                 {(expandedSections.suits || isExpanded) && (
-                  <ToonSuitsView
-                    cogsuits={toonTrackerData.data.cogsuits}
-                    isExpanded={isExpanded}
-                    expandedSuitId={expandedSuitId}
-                    setExpandedSuitId={setExpandedSuitId}
-                  />
+                  <div className={panelBodyClass}>
+                    <ToonSuitsView
+                      cogsuits={toonTrackerData.data.cogsuits}
+                      isExpanded={isExpanded}
+                      expandedSuitId={expandedSuitId}
+                      setExpandedSuitId={setExpandedSuitId}
+                    />
+                  </div>
                 )}
               </div>
-              <div className="space-y-1.5">
-                <button onClick={() => !isExpanded && toggleSection('tasks')} className={`w-full flex items-center justify-between px-2 py-1 group ${isExpanded ? 'cursor-default' : 'cursor-pointer'}`}>
+              <div className={panelClass}>
+                <button onClick={() => !isExpanded && toggleSection('tasks')} className={`${panelHeaderClass} ${isExpanded ? 'cursor-default' : 'cursor-pointer'}`}>
                   <h4 className={sectionTitleClass}>ToonTasks</h4>
                   {!isExpanded && <Chevron open={expandedSections.tasks} />}
                 </button>
                 {(expandedSections.tasks || isExpanded) && (
-                  <div className={`animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'grid grid-cols-2 gap-2.5' : 'flex flex-col gap-2'}`}>
+                  <div className={`animate-in fade-in slide-in-from-top-1 duration-200 ${panelBodyClass} ${isExpanded ? 'grid grid-cols-2 gap-2.5' : 'flex flex-col gap-2'}`}>
                     {toonTrackerData?.data?.tasks && toonTrackerData.data.tasks.length > 0 ? toonTrackerData.data.tasks.map((task: any, i: number) => {
                       const progress = (task.objective.progress.current / task.objective.progress.target) * 100;
                       const complete = task.objective.progress.text === "Complete";
