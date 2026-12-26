@@ -9,6 +9,26 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '1.4.0',
+    date: 'Dec 26, 2026',
+    new: [
+      'Rewards: See average amounts with a graph of how much they vary, on info pages, groups and recommended runs',
+    ],
+    improved: [
+      'Shticker Book: Redesigned Boss, Facility and Field Office pages',
+      'Toon Tracker: Redesigned sidebar, main page and Toons page',
+      'Toon Tracker: Redesigned SOS Cards, Unites and Cog Summons',
+      'Toon Tracker: Simpler recommended runs',
+    ],
+    fixed: [
+      'Toon Tracker: Toons missing when several games connect at once',
+      'Toon Tracker: Newly started games taking up to a minute to appear',
+      'Toon Tracker: A game that stops responding holding up the others on Firefox',
+      'Toon Tracker: Long Toon names getting cut off',
+      'Quick Teleport: District list cut short when the sidebar is short',
+    ],
+  },
+  {
     version: '1.3.8',
     date: 'Dec 25, 2026',
     improved: [
