@@ -486,12 +486,12 @@ const SOS_IMAGES: Record<string, string> = {
   'Loopy Loopenloop': 'https://rendition.toontownrewritten.com/render/7412010201791b6c1b2c1b0e000e0e010400000000000000000000000000000000/portrait/128x128.webp',
 };
 
-// In rows of 8, as shown.
+// In rows of 8, as shown. The last three rows end with the event cards, which fewer players have.
 const SOS_ORDER = [
-  'Professor Pete', 'Flippy', 'Clerk Clara', 'Lil Oldman', 'Moe Zart', 'Barnacle Bessie', 'Sticky Lou', 'Julius Wheezer',
-  'Baker Bridget', 'Daffy Don', 'Clerk Penny', 'Nancy Gas', 'Sid Sonata', 'Franz Neckvein', 'Soggy Nell', 'Mr. Freeze',
-  'Sofie Squirt', 'Madam Chuckle', 'Clerk Will', 'Stinky Ned', 'Barbara Seville', 'Clumsy Ned', 'Soggy Bottom', 'Flim Flam',
-  'Lord Lowden Clear', 'Professor Guffaw', 'Clerk Ray', 'Doctor Drift', 'Melody Wavers', 'Shelly Seaweed', 'Rocky', 'Loopy Loopenloop',
+  'Flippy', 'Clerk Clara', 'Lil Oldman', 'Moe Zart', 'Barnacle Bessie', 'Sticky Lou', 'Julius Wheezer', 'Professor Pete',
+  'Daffy Don', 'Clerk Penny', 'Nancy Gas', 'Sid Sonata', 'Franz Neckvein', 'Soggy Nell', 'Mr. Freeze', 'Lord Lowden Clear',
+  'Madam Chuckle', 'Clerk Will', 'Stinky Ned', 'Barbara Seville', 'Clumsy Ned', 'Soggy Bottom', 'Flim Flam', 'Rocky',
+  'Professor Guffaw', 'Clerk Ray', 'Doctor Drift', 'Melody Wavers', 'Shelly Seaweed', 'Baker Bridget', 'Sofie Squirt', 'Loopy Loopenloop',
 ];
 const SOS_STAR_COLORS: Record<number, string> = { 5: 'bg-[#a86800]', 4: 'bg-[#6d3fb0]', 3: 'bg-[#1f62b0]' };
 
@@ -517,13 +517,15 @@ const SOSTableView = React.memo(({ sos, sortBy }: { sos: Record<string, number>;
           const { type, notificationType, starRating } = SOS_DATA[name];
           return (
             <div key={name} className={`${rewardCardClass} ${count ? `${SOS_STAR_COLORS[starRating]} text-white` : emptyRewardCardClass}`}>
-              <div className="font-bold">{notificationType ?? type}</div>
+              <div className="-mx-1 -mt-1.5 rounded-t-lg bg-black/25 px-1 pt-1.5 pb-1 min-[1500px]:-mt-2">
+                <div role="img" aria-label={`${starRating} stars`} className={`mb-1 text-[11px] leading-none min-[1500px]:text-[13px] ${count ? 'text-yellow-300' : ''}`}>{'★'.repeat(starRating)}</div>
+                <div className="font-bold">{notificationType ?? type}</div>
+              </div>
               <div className="mt-1 flex items-center justify-center gap-1.5 min-[1500px]:mt-1.5 [@media(min-height:1000px)]:flex-col">
                 <img src={SOS_IMAGES[name]} alt="" className={`${sosPortraitClass} ${count ? '' : 'opacity-50 grayscale'}`} />
                 <b className="text-lg leading-none font-black tabular-nums min-[1500px]:text-2xl min-[1500px]:leading-none">{count}</b>
               </div>
-              <div role="img" aria-label={`${starRating} stars`} className={`my-1 text-[11px] leading-none min-[1500px]:text-[13px] ${count ? 'text-yellow-300' : ''}`}>{'★'.repeat(starRating)}</div>
-              <div className="flex flex-1 items-center justify-center font-semibold">{name}</div>
+              <div className="-mx-1 mt-1 -mb-1.5 flex flex-1 items-center justify-center rounded-b-lg bg-black/25 px-1 py-1 font-semibold min-[1500px]:-mb-2">{name}</div>
             </div>
           );
         })}
