@@ -227,16 +227,17 @@ const RewardMessage = React.memo(({ entry }: { entry: RewardHistoryEntry }) => {
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
-const COG_BUILDING = { name: 'Cog Building', val: 300, runs: [] as PayoutRun[] };
-const factoryRuns = (id: FacilityId) => [6, 5, 4, 3, 2, 1, 0].map(battles => payoutRun(id, battles));
-const fullAndMinimal = (...ids: FacilityId[]) => ids.flatMap(id => [payoutRun(id), payoutRun(id, 'shorter')]);
+const COG_BUILDING = { name: 'Cog Building', val: 300, runs: [] as PayoutRun[], shorter: false };
 /** Average rewards, biggest first. */
-const FACILITIES_DATA = Object.fromEntries(Object.entries({
-  sell: [...factoryRuns('steel'), ...factoryRuns('scrap')],
-  cash: fullAndMinimal('bullion', 'coin'),
-  law: fullAndMinimal('senior', 'junior'),
-  boss: fullAndMinimal('fringe', 'fairway'),
-}).map(([dept, runs]) => [dept, [...runs.map(run => ({ name: run.name, val: run.payout[0], runs: [run] })), COG_BUILDING]]));
+const FACILITIES_DATA = Object.fromEntries(Object.entries<FacilityId[]>({
+  sell: ['steel', 'scrap'],
+  cash: ['bullion', 'coin'],
+  law: ['senior', 'junior'],
+  boss: ['fringe', 'fairway'],
+}).map(([dept, ids]) => [dept, [...ids.flatMap(id => (['full', 'shorter'] as const).map(length => {
+  const run = payoutRun(id, length);
+  return { name: run.name, val: run.payout[0], runs: [run], shorter: length === 'shorter' };
+})), COG_BUILDING]]));
 
 interface ToonHeaderProps {
   isExpanded: boolean;
@@ -1197,9 +1198,11 @@ const STAT_LABELS: Record<string, { short: string, long: string }> = {
 };
 
 const SuitRecommendations = ({ dept, remaining, statName, colors }: { dept: string, remaining: number, statName: string, colors: any }) => {
-  const items = FACILITIES_DATA[dept] || [];
-  const highest = items[0];
+  const all = FACILITIES_DATA[dept] || [];
+  const highest = all[0];
   if (!highest) return null;
+  // Shorter runs only help when one is enough to finish.
+  const items = remaining <= highest.val ? all : all.filter(run => !run.shorter);
 
   const highestCount = Math.floor(remaining / highest.val);
   const rem = remaining % highest.val;
