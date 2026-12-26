@@ -282,7 +282,8 @@ function FitName({ name, sizes, className = '', title = name }: { name: string; 
     observer.observe(el);
     return () => observer.disconnect();
   }, [name, sizes]);
-  return <span ref={ref} title={title} className={`line-clamp-2 leading-[1.1] wrap-break-word ${className}`}>{name}</span>;
+  // The padding keeps letters like g and p from being clipped; the margin cancels its height.
+  return <span ref={ref} title={title} className={`line-clamp-2 -mb-[0.25em] pb-[0.25em] leading-[1.1] wrap-break-word ${className}`}>{name}</span>;
 }
 const SELECTOR_NAME_SIZES = [16, 15, 14, 13, 12];
 const LIST_NAME_SIZES = [13, 12, 11.5];
