@@ -2199,7 +2199,7 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
             />
             <div className={`shrink-0 ${panelClass}`}>
               <div className={panelHeaderClass}>
-                <h3 className={sectionTitleClass}>Categories</h3>
+                <h3 className={sectionTitleClass}>Rewards</h3>
               </div>
               <div className="flex flex-col gap-1 p-1.5">
                 {REWARD_CATEGORIES_CONFIG.map((cat) => {
@@ -2220,9 +2220,9 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
             >
               <div className={`shrink-0 gap-3 ${panelHeaderClass}`}>
                 <h3 className={sectionTitleClass}>Recent Rewards</h3>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center">
                   {rewardHistory.length > 0 && <div className="text-xs font-semibold text-white/60">{`${rewardHistory.length} items`}</div>}
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`transition-all ${activeCategory === 'analytics' ? 'text-emerald-400 translate-x-0 opacity-100' : 'text-white/20 opacity-0 -translate-x-2 group-hover/rewardhistory:translate-x-0 group-hover/rewardhistory:opacity-100'}`}><polyline points="9 18 15 12 9 6" /></svg>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 text-emerald-300 transition-all ${activeCategory === 'analytics' ? 'ml-1.5 w-3.5' : 'w-0 opacity-0 group-hover/rewardhistory:ml-1.5 group-hover/rewardhistory:w-3.5 group-hover/rewardhistory:opacity-100'}`}><polyline points="9 18 15 12 9 6" /></svg>
                 </div>
               </div>
               {allGroups.length > 0 ? (
@@ -2415,9 +2415,9 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
             <div className={`flex flex-col ${isExpanded ? 'gap-2.5' : 'gap-4'}`}>
               {headerInColumn && header}
               <div
-                className={isExpanded ? 'flex h-full flex-col gap-2.5' : 'space-y-1.5'}
+                className={isExpanded ? 'flex h-full flex-col gap-2.5' : panelClass}
               >
-                <div className={panelClass}>
+                <div className={isExpanded ? panelClass : ''}>
                 <div
                   role={isExpanded ? undefined : 'button'}
                   tabIndex={isExpanded ? undefined : 0}
@@ -2496,9 +2496,9 @@ export const ToonTrackerTab = React.memo(function ToonTrackerTab({
                 </div>
                 {(expandedSections.rewards || isExpanded) && (
                   <div className={`animate-in fade-in slide-in-from-top-1 duration-200 ${isExpanded ? 'relative min-h-44 flex-1' : ''}`}>
-                    <div className={`overflow-hidden ${panelClass} ${isExpanded ? 'absolute inset-0 flex flex-col' : ''}`}>
-                      <div className={panelHeaderClass}>
-                        <h4 className={sectionTitleClass}>Recent Rewards</h4>
+                    <div className={`overflow-hidden ${isExpanded ? `absolute inset-0 flex flex-col ${panelClass}` : 'rounded-b-xl'}`}>
+                      <div className={isExpanded ? panelHeaderClass : 'flex items-center justify-between px-3 pt-0.5 pb-1'}>
+                        <h4 className={isExpanded ? sectionTitleClass : 'text-xs font-bold text-white/70'}>{isExpanded ? 'Recent Rewards' : 'Recent'}</h4>
                         {allGroups.length > 5 && (
                           <button
                             onClick={(e) => {
